@@ -1,0 +1,43 @@
+# Architecture and extension
+
+The CLI helps an agent operate deterministic code. No frontend or online LLM inference is required for execution or recovery. Every installation has one member, persistent state, provider credentials and broker connection.
+
+| Layer | Files | Responsibility |
+|---|---|---|
+| Provider | `src/providers/infolytics.ts` | Authorized snapshots, durable rate reservation, raw-body signature verification |
+| Strategy | `src/strategies/registry.ts`, `infolytics.ts`, `infolytics-settings.ts` | Selection, pair eligibility, sizing, timing, pricing and risk policy |
+| Broker | `src/brokers/` | Read-only/preview connections and separately labeled simulated execution |
+| Coordinator | `src/coordinator.ts` | Frozen plans, claims, state, task queue, reconciliation and replacement lineage |
+| Storage | `src/storage.ts`, `src/runtime/local-store.ts` | Atomic persistence and earliest-task alarm scheduling |
+| Control | `src/control.ts`, `src/cli.ts` | Narrow authenticated commands, configuration revisions and redacted output |
+| Platform | `src/runtime/worker.ts` | Single personal Durable Object, HTTP routing and alarm wake-ups |
+
+## Strategy-specific settings
+
+The config selects `strategy`, then places policy in `strategySettings`. For Infolytics those are SPX/RUT quantities, supported level range, pricing, timing and risk. Infolytics binds Tradier to market-only and tastytrade to ladder-only. The registry owns these modes. They are not an assertion about every broker API or every future strategy.
+
+The initial coordinator's plan/alert types are specialized for the only implemented strategy. Extending the registry alone is insufficient to add a strategy: add the new provider and policy, extend the discriminated configuration and intent types, inject its calendar/execution rules, update control/documentation and test its full recovery lifecycle. Preserve explicit provider/strategy namespaces. Do not silently reuse Infolytics's two-index split, four-leg order shape, timing, pricing or guards for another strategy. Add no selector entry before its adapter works.
+
+## Durable state
+
+Local storage uses SQLite with a primary-key key/value table, immediate transactions and serialized callbacks. The Worker uses Durable Object transactional storage APIs on a **SQLite-backed namespace**. Each atomic callback schedules the earliest remaining task's alarm in the same transaction. Network I/O is always outside transactions.
+
+Keys hold configuration and revision, feed rate reservations, baseline markers, immutable pair plans, strategy/index/expiration guards, provider/source guards, receipts, intents, mutation argument hashes, simulator order evidence, pending tasks and dead letters. Source IDs are opaque. Intent IDs include strategy, broker, environment, account, index and expiration. Additional guards omit broker/account so switching cannot replay a consumed trade.
+
+Persist `CLAIMED` → `SUBMITTING` plus recovery and cancellation tasks before submit. A response loss yields `UNKNOWN`; a process crash while `SUBMITTING` is equally uncertain. There is no automatic resubmit path. Read history/status, match stable correlation and retain unknown state if evidence is absent or ambiguous. A rejected/canceled/expired/filled order is distinct from acknowledgement. Partial fills retain quantities and actual prices; unknown prices stay null.
+
+Before replacing, reconcile every known order, calculate remaining quantity, reauthorize the provider, validate fresh preflight/preview evidence, then persist replacement arguments/hash/correlation and `UNKNOWN`. Recovery can attach a newly visible replacement. A new order never receives the full original quantity after partial execution.
+
+## Tasks and alarms
+
+Tasks are keyed by kind/intent, with due time, creation time, attempt count and a two-minute work lease. One alarm wakes the earliest task; it does not represent only the latest scheduled operation. Receipt and task creation are atomic before HTTP acknowledgement. Every transition that can need recovery persists its next task before a mutation. Leases make interrupted jobs eligible again; compare-and-set intent state prevents repeated submission.
+
+Signals coalesce into a single pending task and authorized fetch. Missing counterparts and transient access failures have bounded retries, never perpetual polling. Broker reads and deadline cancellation are separate tasks that continue during a pause. The scheduler checks the current clock on each action. Rate-limit waits can delay ladder cadence.
+
+The runtime test uses workerd and persisted SQLite to check concurrent configuration transactions, durable receipts across restart, signed duplicate responses and automatic alarms. The coordinator's full order/replacement fault matrix runs on local SQLite with a deterministic mock broker. Neither proves real network/broker behavior.
+
+## Interface and security
+
+`POST /control` requires a private random Bearer control token; unknown commands/fields are rejected. There is no arbitrary URL, SQL, shell, position-close or general order endpoint. Webhooks require their own HMAC signing secret and cannot call control operations. Errors use fixed diagnostic codes; raw responses, tokens and credentials are not logged. Output masks account IDs and substitutes opaque intent identifiers.
+
+Export is an inspection artifact, not a full restore archive: it intentionally omits internal source/expiration guards and secrets. Preserve the complete durable database for recovery. Receipt pruning never deletes trade guards. Production log/export retention, backup/restore tooling and workload measurements must be validated before any live release.

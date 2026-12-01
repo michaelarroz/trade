@@ -1,0 +1,63 @@
+# Infolytics strategy policy
+
+These settings belong only to `infolytics-overnight-v1`. The framework must not apply them to another strategy. Selecting a future strategy will require that adapter's own settings schema, execution policies, provider contract and tests. No such strategies are currently selectable.
+
+## Decision and allocation
+
+Use the authorized API's exact `action=TRADE`, never `appAction`. No sublevel reconstruction, hardcoded strategy classification, loss progression, VIX threshold or discretionary override is permitted. Base Level 2 is supported when the provider says TRADE; other known base levels follow the same rule. `supportedLevels` is a schema compatibility allowlist, not a trade filter. The default Level 1/2 values cover the synthetic fixtures only; verify the complete currently documented range before a real integration can be considered ready. Unknown levels fail closed for the entire pair.
+
+Resolve both latest records with the same `alertDate` and `expirationDate`. Null, missing, stale or mismatched counterpart data is unresolved, even when that index's configured quantity is zero. Valid matching SKIP or an explicit zero quantity excludes that index. Invalid schema, dates or connectivity never enlarge the other side.
+
+| SPX/RUT base | Provider actions | Final SPX/RUT |
+|---|---|---|
+| 8/8 | TRADE/TRADE | 4/4 |
+| 5/3 | TRADE/TRADE | 2/1 |
+| 1/1 | TRADE/TRADE | 0/0 |
+| 8/0 | TRADE/TRADE | 8/0 |
+| 8/8 | TRADE/SKIP | 8/0 |
+| 8/8 | SKIP/TRADE | 0/8 |
+
+If both qualify, halve each base independently and round down. Do not reevaluate eligibility after rounding. If only one qualifies, it retains its full base. This allocates contracts, not equal dollars of risk. Quantities are nonnegative integers, each representing a complete four-leg condor.
+
+Freeze pair, eligibility, quantities and configuration revision atomically before submissions. A later denial, rejection, delay, partial fill, zero setting or SKIP cannot transfer allocation to the other side. Setting changes affect future unclaimed plans only. One strategy-level expiration/index guard and one provider source guard survive account/broker changes.
+
+## Execution settings for this strategy
+
+| Selected broker | Infolytics execution policy |
+|---|---|
+| Tradier | One four-leg **Day market** order. No limit-price option and no guaranteed minimum credit. |
+| tastytrade | One four-leg **Day net-credit limit**, with a persisted step-down ladder. No market fallback. |
+
+The proposed tastytrade settings, requiring member review, are:
+
+```json
+{
+  "kind": "LADDER",
+  "start": 1.95,
+  "decrement": 0.05,
+  "intervalSeconds": 5,
+  "floors": { "SPX": 1.40, "RUT": 1.35 }
+}
+```
+
+These are under `strategySettings.pricing`, never framework-wide defaults. Tradier's corresponding value is `{"kind":"MARKET"}`. `UNSET` is the safe initial value for either broker. The release never submits either type to a real broker.
+
+A ladder lowers the requested credit by one step only after current status, fills, authorization, quotes and preview are checked. Five seconds is a scheduling target. The provider's minimum refetch interval can slow replacements to 30 seconds or longer; it takes precedence over the target. Scheduling delays never justify several rushed replacements. At the floor, leave the remaining order until its approved cancellation deadline. A limit order can remain unfilled.
+
+Replacement lineage and remaining quantity are persisted before a mutation. Late fills still consume the original allocation. Unknown or ambiguous outcomes are reconciled and may require review; they never permit a blind retry. This release simulates native cancel/replace. Real native replace schemas/status normalization and cancel-and-new recovery remain blocked pending account-level verification.
+
+## Timing and contracts
+
+Use America/New_York dates and an explicit session calendar. Enter on the alert date for the next trading session's expiration; never catch up on expiration morning. A Friday/Monday or holiday gap can be valid. Require known early-close/DST behavior. API `generatedAt` is response generation time, not publication time; `expiresAt` does not extend the entry window.
+
+The member must choose entry-open, last-entry and unfilled-cancellation offsets relative to alert-day cash close. The hard cancellation deadline must follow or equal the entry cutoff. Actual broker/contract hours need independent verification; cash close does not prove the option's trading cutoff. No arbitrary live window ships. Fixture dates and times are simulation-only; the local service and Worker ship empty calendars.
+
+Each condor has buy-to-open `putBuy`, sell-to-open `putSell`, sell-to-open `callSell`, buy-to-open `callBuy`, all with equal quantity and the exact expiry. Require positive ordered distinct strikes and broker-listed PM-settled SPXW/RUTW contracts. Do not synthesize live symbols, substitute AM products, choose another expiration, split legs, or change the supplied widths.
+
+## Preflight and position lifecycle
+
+Require verified option permissions, exact instruments and tick rules, current valid bid/ask evidence, quote entitlement/age, buying power, existing positions/orders and risk limits. Missing data blocks the full plan; zero/invented quotes are prohibited. Reserve combined buying power for both allocations and never shrink quantities automatically. Preview/dry-run must expose usable fee and margin evidence.
+
+For a credit limit, the modeled defined loss is `(maximum wing width − credit) × 100 × quantity + estimated fees`; ladder budgeting uses the floor. Broker margin is authoritative. For a market order, the simulation reserves full wing width plus fees as a conservative **model**, not a guaranteed maximum: unfavorable execution, including a net debit, can exceed it. A market order has no guaranteed credit floor; real risk validation remains blocked.
+
+Pause prevents new entry/repricing but preserves broker reads and previously approved deadline cancellation. A new SKIP is not an exit command. Filled positions remain subject to the broker and expiration lifecycle. There is no automated take-profit, stop-loss, roll, breach strategy or discretionary exit. Time passing alone is not settlement evidence. Simulation reserves on filled positions are retained because settlement reconciliation is not yet implemented.

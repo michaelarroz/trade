@@ -1,0 +1,89 @@
+import { z } from 'zod';
+import { Coordinator } from './coordinator.js';
+import { type Config, configSchema, masked, requireThat, safeError } from './model.js';
+import { readBounded, verifyWebhook, digest } from './providers/infolytics.js';
+import { strategyRegistry } from './strategies/registry.js';
+
+export const commandSchema = z.discriminatedUnion('command', [
+  z.object({ command: z.enum(['status', 'diagnostics', 'latest-alerts', 'working-orders', 'fills', 'export', 'strategies',
+    'baseline', 'recover', 'pause', 'resume', 'upgrade', 'uninstall']) }).strict(),
+  z.object({ command: z.enum(['configure', 'preview']), config: configSchema, expectedRevision: z.number().int().positive() }).strict(),
+  z.object({ command: z.literal('quantities'), SPX: z.number().int().min(0), RUT: z.number().int().min(0), expectedRevision: z.number().int().positive() }).strict(),
+  z.object({ command: z.literal('cancel'), intentId: z.string().min(1).max(1000) }).strict(),
+]);
+export type Command = z.infer<typeof commandSchema>;
+function redactedConfig(c: Config) { return { ...c, accountId: masked(c.accountId) }; }
+export function readiness() {
+  return { simulationMechanicsAvailable: true, liveReady: false, liveEnabled: false, blockers: [
+    'LIVE_EXECUTION_COMPILED_OUT', 'ACCOUNT_SPECIFIC_PREVIEW_AND_PERMISSIONS_UNVERIFIED',
+    'BROKER_PM_CONTRACT_QUOTE_AND_HOURS_INTEGRATION_PENDING', 'LIVE_CALENDAR_AND_LEVEL_RANGE_UNVERIFIED',
+    'MEMBER_TIMING_PRICING_RISK_APPROVAL_REQUIRED', 'CLOUD_RESOURCE_AND_NETWORK_VALIDATION_REQUIRED',
+    'NO_AUTOMATED_EXIT_OR_SETTLEMENT_IMPLEMENTED',
+  ] };
+}
+export async function control(engine: Coordinator, raw: unknown): Promise<unknown> {
+  const command = commandSchema.parse(raw);
+  if (command.command === 'strategies') return Object.entries(strategyRegistry).map(([id, s]) => ({ id, label: s.label, executionModes: s.executionModes }));
+  if (command.command === 'configure' || command.command === 'preview') {
+    if (command.command === 'preview') return { proposed: redactedConfig(command.config), readiness: readiness(),
+      effect: 'Future unclaimed intents only; existing allocations and positions are unchanged.' };
+    return redactedConfig(await engine.configure(command.config, command.expectedRevision));
+  }
+  if (command.command === 'quantities') {
+    const config = await engine.config();
+    return { config: redactedConfig(await engine.configure({ ...config, strategySettings: { ...config.strategySettings, quantities: { SPX: command.SPX, RUT: command.RUT } } }, command.expectedRevision)),
+      effect: 'Future unclaimed intents only; zero does not cancel an order or close a position.' };
+  }
+  if (command.command === 'pause' || command.command === 'resume') return redactedConfig(await engine.pause(command.command === 'pause'));
+  if (command.command === 'baseline') { await engine.baseline(); return { baselined: true, ordersPlaced: 0 }; }
+  if (command.command === 'recover') { await engine.recovery(); return { queued: true }; }
+  if (command.command === 'cancel') { await engine.cancelOwned(command.intentId); return { cancellationQueued: true, confirmed: false }; }
+  if (command.command === 'upgrade') return { schemaVersion: 1, migrationRequired: false, instruction: 'Pause, export, preserve durable state and guards, then follow docs/operations.md.' };
+  if (command.command === 'uninstall') return { deleted: false, instruction: 'Pause; reconcile or explicitly cancel working orders; export; then follow docs/operations.md. Filled positions remain at the broker.' };
+  const s = await engine.snapshot();
+  const intents = s.intents.map(i => ({ ...i, config: redactedConfig(i.config), order: { ...i.order, accountId: masked(i.order.accountId) },
+    // The storage identifier includes the account; ordinary output uses an opaque digest below.
+  }));
+  const idMap = new Map<string, string>();
+  for (const i of intents) { const id = await digest(i.id); idMap.set(i.id, id); i.id = id; }
+  const publicState = { ...s, config: redactedConfig(s.config), intents,
+    tasks: s.tasks.map(t => ({ ...t, id: t.intentId ? `${t.kind}:${idMap.get(t.intentId) ?? 'unknown'}` : t.id,
+      intentId: t.intentId ? idMap.get(t.intentId) : undefined })), deadLetters: s.deadLetters.map(() => ({ requiresReview: true })), readiness: readiness() };
+  if (command.command === 'latest-alerts') return { latest: s.latest, authoritativeForNewEntry: false };
+  if (command.command === 'working-orders') return intents.filter(i => !['FILLED', 'CANCELED', 'EXPIRED', 'REJECTED', 'BLOCKED'].includes(i.state));
+  if (command.command === 'fills') return intents.flatMap(i => i.orders.filter(o => o.filled > 0).map(o => ({ intentId: i.id, ...o, simulated: true })));
+  if (command.command === 'diagnostics') return { diagnostic: s.diagnostic, pendingTasks: s.tasks.length, deadLetters: s.deadLetters.length, readiness: readiness() };
+  return publicState;
+}
+export interface ReceiverSecrets { controlToken: string; webhookSecret: string; webhookId: string; }
+async function authenticated(request: Request, expected: string): Promise<boolean> {
+  if (expected.length < 32) return false;
+  const actual = request.headers.get('authorization') ?? '';
+  const a = await digest(actual), b = await digest(`Bearer ${expected}`);
+  let difference = 0;
+  for (let n = 0; n < a.length; n++) difference |= a.charCodeAt(n) ^ b.charCodeAt(n);
+  return difference === 0;
+}
+export async function handleRequest(request: Request, engine: Coordinator, secrets: ReceiverSecrets, now = Date.now()): Promise<Response> {
+  try {
+    const url = new URL(request.url);
+    requireThat(!url.search && !url.hash, 'QUERY_NOT_ALLOWED');
+    if (url.pathname === '/health' && request.method === 'GET') return Response.json({ service: 'universal-trade-agent', mode: 'SIMULATION', liveEnabled: false });
+    if (url.pathname === '/webhooks/trade-alerts' && request.method === 'POST') {
+      const { body, hash } = await verifyWebhook(request, secrets.webhookSecret, secrets.webhookId, now);
+      const receipt = await engine.receive(body, hash);
+      return Response.json(body.type === 'webhook.challenge' ? { challenge: body.challenge } : { accepted: true, ...receipt });
+    }
+    if (url.pathname === '/control' && request.method === 'POST') {
+      if (!await authenticated(request, secrets.controlToken)) return Response.json({ error: 'UNAUTHORIZED' }, { status: 401 });
+      const command = commandSchema.parse(JSON.parse(await readBounded(request, 32768)));
+      if (command.command === 'cancel') {
+        const match = (await engine.snapshot()).intents;
+        const found = (await Promise.all(match.map(async i => ({ i, hash: await digest(i.id) })))).find(v => v.hash === command.intentId);
+        requireThat(found, 'BOT_INTENT_NOT_FOUND'); command.intentId = found.i.id;
+      }
+      return Response.json(await control(engine, command));
+    }
+    return Response.json({ error: 'NOT_FOUND' }, { status: 404 });
+  } catch (e) { return Response.json({ error: safeError(e) }, { status: 400 }); }
+}

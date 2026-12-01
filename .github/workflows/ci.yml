@@ -1,0 +1,24 @@
+name: Simulation validation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run validate
+      - run: npm run test:runtime
+      - run: npm run deploy:check
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+      - run: npm run resource-check
+      - run: npm audit --audit-level=high
+      - name: Check generated config artifacts
+        run: npm run config-artifacts && git diff --exit-code -- config.schema.json config.example.json

@@ -1,0 +1,113 @@
+# Member setup
+
+Universal Trade Agent is an independent project, not an official product of any strategy provider or broker. We are not financial advisers. You control your own agent, installation, settings and trading decisions, and use the code and instructions at your own risk. Read [the disclaimer](../DISCLAIMER.md) before proceeding. The code is provided under the [MIT License](../LICENSE).
+
+## 1. Verify the release locally
+
+Use your own computer or development environment with Node.js 22.23+ and Git. Obtain access to [the repository](https://github.com/michaelarroz/trade) from its owner. Open its folder in your agent, then run:
+
+```sh
+npm ci
+npm run validate
+npm run test:runtime
+npm run demo
+npm run cli -- setup
+```
+
+Nothing here needs an LLM API key. The agent helps you configure deterministic software. Keep live trading disabled. Local files under `.local/`, `.env*`, `.dev.vars*`, `.wrangler/`, and generated outputs are ignored by Git.
+
+## 2. Review your strategy and draft configuration
+
+Start `npm run cli -- serve` in a dedicated terminal. Use another terminal for the following commands:
+
+```sh
+npm run cli -- strategies
+npm run cli -- select-strategy infolytics-overnight-v1
+npm run cli -- status
+```
+
+`select-strategy` and `select-broker` edit the local **draft** `.local/config.json`. They do not change a running installation until `configure` succeeds. Example account selection (replace the placeholder privately):
+
+```sh
+npm run cli -- select-broker tradier sandbox YOUR_ACCOUNT_ID
+```
+
+Or select `tastytrade sandbox YOUR_ACCOUNT_ID`. Account IDs are not API tokens, but ordinary output masks them. Never let the agent choose the first account automatically.
+
+Edit `.local/config.json` using [config.example.json](../config.example.json) and [the versioned schema](../config.schema.json). Only `infolytics-overnight-v1` is supported. All of its policy fields are nested in `strategySettings`. For Tradier, select `{"kind":"MARKET"}`. For tastytrade, review the proposed ladder in [the strategy guide](infolytics.md). Do not apply these execution choices to future strategies automatically.
+
+The default price policy is `UNSET`; base quantities are zero, timing and risk are null. The sample simulation settings are examples only. Your future live timing, quote age, loss/fee/quantity limits and cancellation deadline remain explicit approval decisions.
+
+```sh
+npm run cli -- preview .local/config.json
+npm run cli -- configure .local/config.json
+```
+
+The `revision` in the draft must equal the current revision reported by `status`. Each successful mutation increments it. Update the draft revision from status before another configuration write; stale writes fail with `CONFIG_REVISION_CONFLICT`. Review all settings before retrying.
+
+## 3. Supply your own credentials only when connecting
+
+The core simulation demo does not require any credential. For an explicitly requested read-only connection, use the broker instructions in [brokers.md](brokers.md). Enter secrets directly in your private terminal; input is hidden:
+
+```sh
+npm run cli -- secret TRADE_ALERT_API_KEY
+npm run cli -- secret TRADIER_ACCESS_TOKEN
+# Or for tastytrade:
+npm run cli -- secret TASTYTRADE_CLIENT_SECRET
+npm run cli -- secret TASTYTRADE_REFRESH_TOKEN
+npm run cli -- connections
+```
+
+The CLI stores secrets in `.local/secrets.json` with mode 0600 inside a mode-0700 directory. Never paste values into chat, shell arguments, a screenshot, a URL, a tracked config, or an issue. For a hosted receiver use its secret store; a local secret file does not configure a Worker. Restart the local server after changing its secrets. `connections` checks the selected **draft** broker/account with read-only calls; it is not live-readiness approval.
+
+## 4. Verify the provider, baseline and optional webhook
+
+Use the provider's API description and [provider-contract.md](provider-contract.md). The member key must belong to you. No installation requires access to provider internals. First inspect an existing callback:
+
+```sh
+npm run cli -- webhook status
+```
+
+Only after a stable, member-owned HTTPS receiver exists and you approve registration:
+
+```sh
+npm run cli -- webhook register https://YOUR_HOST/webhooks/trade-alerts
+```
+
+If a callback already exists, the command stops. `--replace-existing` is an explicit destructive replacement choice; use it only after reviewing and approving the existing registration. The returned signing secret and verification token are stored privately and never printed. Install the **complete** `whsec_...` signing secret and webhook ID in the receiver before verification. A local loopback server is not publicly reachable and is not a public callback.
+
+```sh
+npm run cli -- webhook verify
+npm run cli -- webhook test
+npm run cli -- baseline
+npm run cli -- diagnostics
+```
+
+`baseline` stores current source/expiration identities without trading. A signed provider test and an authorized API fetch are separate proofs. A test notification never orders. Revoked or disabled access must block new entries. Schema changes, missing fields, unauthorized access, or receiver setup failures leave readiness blocked. Do not work around them using cached data or permanent polling.
+
+## 5. Manage your installation
+
+The interface has no generic order placement command. All output is JSON; `--json` is accepted explicitly. The following use the running instance:
+
+```sh
+npm run cli -- status
+npm run cli -- quantities 8 0 CURRENT_REVISION
+npm run cli -- pause
+npm run cli -- resume
+npm run cli -- latest-alerts
+npm run cli -- working-orders
+npm run cli -- fills
+npm run cli -- diagnostics
+npm run cli -- export
+npm run cli -- recover
+```
+
+Replace `CURRENT_REVISION` with the integer in `status`. Quantities affect only future unclaimed intents. Setting an index to zero does not cancel an order or close a position. `pause` prevents entries and repricing, while reconciliation and approved deadline cancellations continue. `resume` requires a baseline and signed test, and resumes **simulation only**. Neither command enables live execution or supplies the missing calendar.
+
+Inspect an order with `working-orders`; if you explicitly want to cancel that simulated bot-owned order, use `cancel OPAQUE_INTENT_ID` from that output. A queued cancellation is not a confirmed cancellation. Inspect status afterward.
+
+For an explicitly deployed receiver, set `UTA_URL` to its approved HTTPS origin. The CLI still reads your private control token locally and never accepts it in a query string.
+
+## Readiness report
+
+The install ends with `diagnostics`, not an assertion that trading works. This release reports live execution compiled out; actual account preview, exact PM instruments/quotes, calendar and hours verification, member approvals, and cloud capacity/network validation remain blocked. The local server and Worker intentionally ship no live calendar. Filled positions have no automated exit or settlement action. Consult [validation.md](validation.md) for exact tested boundaries.

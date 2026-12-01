@@ -1,0 +1,22 @@
+{
+  "simulationOnly": true,
+  "scenario": "100 notifications; 8/8 base split; working until cancellation deadline",
+  "feedFetches": 4,
+  "tasksExecuted": 192,
+  "transactions": 1197,
+  "applicationRowReads": 12017,
+  "applicationRowWrites": 812,
+  "localElapsedMs": 98,
+  "localCpuMs": 87,
+  "finalStates": [
+    "CANCELED",
+    "CANCELED"
+  ],
+  "referenceFreeDailyLimits": {
+    "rowReads": 5000000,
+    "rowWrites": 100000,
+    "durableObjectRequests": 100000
+  },
+  "fitsReferenceRowBudgetInThisFreshDatabase": true,
+  "cloudReadiness": "BLOCKED: local CPU is not Cloudflare CPU; storage accounting, retained state, latency, abuse and account-wide load remain unmeasured"
+}

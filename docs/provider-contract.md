@@ -1,0 +1,92 @@
+# Infolytics API and signed webhook contract
+
+This is the member-facing contract implemented by this repository. It contains no private provider infrastructure or required owner references. Confirm the authenticated API description at integration time; a mismatch blocks integration.
+
+## Authorized latest-state API
+
+`GET https://app.infolytics.io/api/bot` describes the API. Fetch both indices with:
+
+```http
+GET https://app.infolytics.io/api/bot/alerts
+Authorization: Bearer YOUR_INDIVIDUAL_MEMBER_KEY
+Accept: application/json
+Cache-Control: no-cache
+```
+
+An optional `?index=SPX` or `?index=RUT` exists, but the strategy fetches both for allocation. No query-string key, cookies, email authentication or shared keys. The configured feed origin is fixed to the documented HTTPS provider; webhook messages cannot change it. Redirects are rejected.
+
+```json
+{
+  "version": 1,
+  "generatedAt": "2026-12-01T21:01:00Z",
+  "pollingIntervalSeconds": 30,
+  "data": [
+    {"symbol":"SPX","alert":{
+      "eventId":"illustrative-snapshot-id",
+      "sourceTradeId":"illustrative-source-id",
+      "symbol":"SPX","alertDate":"2026-12-01","expirationDate":"2026-12-02",
+      "level":"Level 2",
+      "strikes":{"putBuy":6000,"putSell":6005,"callSell":6100,"callBuy":6105},
+      "status":"open","action":"SKIP","appAction":"SKIP","reason":"APP_SKIP",
+      "expiresAt":"2026-12-02T21:00:00Z"
+    }},
+    {"symbol":"RUT","alert":null}
+  ]
+}
+```
+
+These values are illustrative, never an order instruction. The feed supplies at most one latest record per index, unordered; either may be absent or null. It is not history or an event queue, and contains no sizing. Only exact `TRADE` can authorize a new entry; `SKIP`, absent/unknown action, unsupported version, invalid date/strike, unknown level, expired or settled data blocks entry. `appAction` is informational only. Provider-private sublevels are not exposed and must not be reconstructed.
+
+Only HTTP 200 is usable. 401 means an invalid/expired/revoked key, 403 access denial, 429 rate limiting, and 503 unverifiable/unavailable data. Every non-200 and timeout fails closed. Never fall back to a previously downloaded TRADE snapshot. Continue reconciling existing broker orders independently of feed access.
+
+The documented baseline is a 30-second minimum fetch interval and a 60-request/minute/key ceiling, not a request target. This implementation durably reserves the next fetch slot, coalesces notifications, respects numeric/date `Retry-After`, and honors larger response intervals. It refetches uncached authorization before each submission or replacement. API failure cannot retract data already returned or reverse an accepted order.
+
+## Callback management
+
+All management uses the same member Bearer key at the approved API origin. One member has one callback. Registration is optional; this build does not turn on continuous polling as a substitute.
+
+| Request | Behavior |
+|---|---|
+| `GET /api/bot/webhook` | Inspect the member's registration, URL, status and verification time without secrets. |
+| `POST /api/bot/webhook` with `{"url":"https://YOUR_HOST/webhooks/trade-alerts"}` | Replaces an existing registration, rotates signing secret and creates a pending registration. Requires explicit replacement approval if one exists. |
+| `POST /api/bot/webhook/verify` with `{"verificationToken":"PRIVATE_TOKEN"}` | Sends a signed challenge to the installed receiver. |
+| `POST /api/bot/webhook/test` | Sends a signed test that must never cause an order. |
+| `DELETE /api/bot/webhook` | Removes the member's registration. |
+
+Registration returns HTTP 201 with `webhookId`, `version`, `signingSecret`, `verificationToken`, and `verificationExpiresAt`. Verification expires after approximately 30 minutes. Preserve the complete signing secret including `whsec_`, install it securely, and never print it. API-key rotation requires re-registration. The CLI fails closed on an unrecognized management response; do not infer a registration is absent from a malformed response.
+
+The callback must use a stable public HTTPS hostname on port 443 with a fixed path, no URL credentials/query/fragment. The receiver route is `/webhooks/trade-alerts`. It accepts bounded POST bodies only.
+
+## Raw-body authentication
+
+Headers:
+
+```text
+X-Trade-Alert-Id: stable-delivery-id
+X-Trade-Alert-Timestamp: Unix-seconds
+X-Trade-Alert-Signature: v1=lowercase-hex-HMAC-SHA256
+```
+
+Verify HMAC-SHA256 over UTF-8 `timestamp + "." + EXACT_RAW_BODY` with the complete signing secret, before parsing JSON. Web Crypto performs signature verification. Reject timestamps outside ±5 minutes, incorrect signatures, header/body ID mismatch, wrong registration ID, malformed payloads or bodies exceeding 16 KiB.
+
+`webhook.challenge` carries `id`, `webhookId`, `type`, and `challenge`. After successful verification return 2xx JSON `{"challenge":"EXACT_RECEIVED_VALUE"}`. Only provider-confirmed verification activates notifications. `webhook.test` has its distinct type and never schedules entry.
+
+```json
+{
+  "id":"stable-delivery-id","type":"trade_alert.updated","webhookId":"YOUR_WEBHOOK_ID",
+  "symbol":"SPX","eventId":"changed-snapshot-id","occurredAt":"2026-12-01T21:01:00Z",
+  "apiPath":"/api/bot/alerts"
+}
+```
+
+Notifications contain no strikes or sizing. Never follow `apiPath` as an arbitrary URL or trade from the notification itself. A verified notification is stored transactionally with pending work and its next alarm before acknowledgement. Authenticated duplicates acknowledge safely; reuse of an ID with a different raw body is rejected. A retry can carry the same ID/body with a new signed timestamp.
+
+There are three identities: notification ID deduplicates delivery, `eventId` identifies snapshot revisions, and opaque `sourceTradeId` prevents repeated opening exposure. Persist provider/strategy identity with all of them. An updated event ID never alone permits another position.
+
+## Delivery and recovery
+
+Delivery is at least once, not exactly once. Provider delivery jobs expire after one hour and may dead-letter after five receives. The local coordinator similarly bounds failed signal work and retains dead letters; rate-limit waits do not consume an attempt but remain time bounded. Nonterminal order recovery is distinct from new-signal processing.
+
+After setup, baseline existing source IDs and expiration guards. After an outage, `recover` queues one authorized latest-state fetch plus saved-order reconciliation. Never enter stale data or catch up on expiration day. No permanent feed polling runs. Missing counterpart retries are bounded and respect the entry cutoff.
+
+Before any future live activation, prove a signed provider test, an authorized current API request, denied-access behavior and invalid/replayed signature behavior. Local cryptographic tests are not proof that a real provider can reach a hosted callback.
