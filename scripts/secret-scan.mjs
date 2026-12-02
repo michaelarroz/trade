@@ -8,7 +8,7 @@ const patterns = [ /ibk_[a-f0-9]{64}/, /(?:sk-proj-|sk-live-)[A-Za-z0-9_-]{20,}/
 let paths;
 try { paths = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n'); }
 catch { paths = []; const walk = async dir => { for (const e of await readdir(dir, { withFileTypes: true })) {
-  if (['node_modules', '.local', '.wrangler', 'dist', '.git'].includes(e.name)) continue;
+  if (['node_modules', '.local', '.wrangler', 'dist', '.git', '.next', 'out'].includes(e.name)) continue;
   const p = join(dir, e.name); if (e.isDirectory()) await walk(p); else paths.push(p);
 } }; await walk('.'); }
 let failed = false;

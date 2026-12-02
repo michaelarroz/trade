@@ -64,3 +64,21 @@ There is no automatic early exit or settlement-cash/P&L calculation. After expir
 The owner selected the MIT License. Repository publication and CI results are separate from broker/cloud deployment readiness.
 
 The market simulation's full-wing reserve is an estimate, not a guaranteed market execution loss cap. Unknown market fill prices remain unknown. Tests assert behavior under supplied synthetic evidence, not real profitability, availability or absence of all failure modes.
+
+## Public instructions API — December 2, 2026
+
+The separate Next.js publisher exports a blank homepage and static, read-only instructions, schemas and a complete versioned installation bundle. The existing trading runtime is unchanged. Members do not need Git or GitHub for installation. The publisher does not configure accounts, receive alert callbacks, store member settings or execute trades.
+
+Local verification covers six publisher tests: published checksums and source consistency; read-only API boundaries; tampered and unsafe bundle rejection; empty-folder installation and overwrite/symlink rejection; HTTPS origin/hash/release checks; and exported blank HTML/JSON routing through a local preview server. A fresh extracted bundle, outside the source repository with no Git metadata, also passes locked dependency installation, all 67 deterministic tests, both runtime integration tests, the build, secret scan and synthetic demo. This catches missing installation files that source-checkout tests cannot detect. No real broker orders or new provider connections are involved.
+
+Reproduce the publisher checks from the maintainer repository:
+
+```sh
+npm ci --prefix apps/agent-site
+NEXT_TELEMETRY_DISABLED=1 npm run site:build
+npm run site:test
+npm --prefix apps/agent-site run test:installation
+npm audit --prefix apps/agent-site --audit-level=high
+```
+
+Amplify build configuration and static output are prepared; no Amplify deployment or public HTTPS installation has been verified. Local preview routing does not prove AWS headers, MIME types, redirects or missing-path behavior. Follow docs/amplify-site.md for deployment and post-deployment checks. Broker distribution/authorization requirements in docs/brokers.md remain external prerequisites; software tests do not establish those permissions.

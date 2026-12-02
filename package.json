@@ -19,7 +19,9 @@
     "validate": "npm run check && npm run lint && npm test && npm run build && npm run secret-scan",
     "test:runtime": "npm run build && node --import tsx --test test/*.integration.ts",
     "resource-check": "node --import tsx scripts/resource-check.ts",
-    "config-artifacts": "node --import tsx scripts/config-artifacts.ts"
+    "config-artifacts": "node --import tsx scripts/config-artifacts.ts",
+    "site:build": "npm --prefix apps/agent-site run build",
+    "site:test": "npm --prefix apps/agent-site test"
   },
   "dependencies": {
     "zod": "4.6.7"

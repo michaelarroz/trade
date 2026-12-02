@@ -1,0 +1,134 @@
+import { createHash } from 'node:crypto';
+import { lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import { commandSchema } from '../../../src/control.js';
+import { snapshotSchema } from '../../../src/model.js';
+import { strategyRegistry } from '../../../src/strategies/registry.js';
+import { validateBundle } from './install.mjs';
+
+const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const root = resolve(app, '../..');
+const output = resolve(app, 'public');
+const hash = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
+const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
+const rootFiles = ['package.json', 'package-lock.json', 'tsconfig.json', 'wrangler.jsonc',
+  'config.schema.json', 'config.example.json', 'README.md', 'AGENTS.md', 'CLAUDE.md',
+  'DISCLAIMER.md', 'SECURITY.md', 'LICENSE', '.gitignore'];
+const sourcePaths = [...rootFiles];
+async function collect(directory: string) {
+  for (const item of await readdir(resolve(root, directory), { withFileTypes: true })) {
+    const path = `${directory}/${item.name}`;
+    if (item.isSymbolicLink() || item.name.startsWith('.')) throw new Error(`Unexpected publish input: ${path}`);
+    if (item.isDirectory()) await collect(path);
+    else if (/\.(ts|mjs|md|json|txt)$/.test(item.name)) sourcePaths.push(path);
+    else throw new Error(`Unexpected publish input: ${path}`);
+  }
+}
+for (const directory of ['src', 'scripts', 'test', 'fixtures', 'docs']) await collect(directory);
+sourcePaths.sort();
+const files = await Promise.all(sourcePaths.map(async path => {
+  if (!(await lstat(resolve(root, path))).isFile()) throw new Error('Only regular source files may be published');
+  const bytes = await readFile(resolve(root, path));
+  return { path, encoding: 'base64', sha256: hash(bytes), data: bytes.toString('base64') };
+}));
+validateBundle({ format: 'uta-source-bundle-v1', files });
+const installer = await readFile(resolve(app, 'scripts/install.mjs'));
+const generator = await readFile(fileURLToPath(import.meta.url));
+// Identity covers source, documentation, schemas, installer and API-generation code.
+const releaseId = hash(json({ files: files.map(({ path, sha256 }) => ({ path, sha256 })),
+  installer: hash(installer), generator: hash(generator) }));
+const prefix = `/api/v1/releases/${releaseId}`;
+const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
+const resources: Record<string, { href: string; sha256: string; bytes: number; mediaType: string }> = {};
+await rm(output, { recursive: true, force: true });
+async function emit(path: string, contents: string | Uint8Array) {
+  const target = resolve(output, `.${path}`);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, contents);
+}
+async function resource(name: string, contents: string | Uint8Array, mediaType: string) {
+  const bytes = typeof contents === 'string' ? Buffer.from(contents) : contents;
+  resources[name] = { href: `${prefix}/${name}`, sha256: hash(bytes), bytes: bytes.length, mediaType };
+  await emit(`${prefix}/${name}`, bytes);
+}
+for (const file of files.filter(file => /^(docs\/|README\.md$|AGENTS\.md$|CLAUDE\.md$|DISCLAIMER\.md$|SECURITY\.md$|LICENSE$|config\.)/.test(file.path))) {
+  await resource(file.path, Buffer.from(file.data, 'base64'), file.path.endsWith('.json') ? 'application/json' : 'text/plain; charset=utf-8');
+}
+await resource('control.schema.json', json(z.toJSONSchema(commandSchema)), 'application/json');
+await resource('alerts.schema.json', json(z.toJSONSchema(snapshotSchema)), 'application/json');
+await resource('install.mjs', installer, 'text/javascript; charset=utf-8');
+await resource('installation.json', json({ format: 'uta-source-bundle-v1', releaseId, files }), 'application/json');
+
+const strategies = {
+  apiVersion: 1,
+  releaseId,
+  selection: 'Ask the member; never silently select a provider or strategy.',
+  strategies: Object.entries(strategyRegistry).map(([id, strategy]) => ({
+    id, label: strategy.label, implemented: true, executionModes: strategy.executionModes,
+    instructions: `${prefix}/docs/infolytics.md`, providerContract: `${prefix}/docs/provider-contract.md`,
+    configurationSchema: `${prefix}/config.schema.json`,
+  })),
+  extensionPolicy: 'Additional providers require tested adapters, configuration and recovery rules. An arbitrary API key is not a compatible integration.',
+};
+await resource('strategies.json', json(strategies), 'application/json');
+const instructions = {
+  apiVersion: 1, releaseId, audience: 'Member-authorized coding agents with local filesystem and command execution tools',
+  purpose: 'Install tested software from the public API, then configure the member-owned runtime directly. No Git or GitHub account is required.',
+  publicService: { readOnly: true, acceptsCredentials: false, acceptsMemberConfiguration: false, executesTrades: false,
+    hasMcpServer: false, storesMemberData: false, hostingLogs: 'The hosting provider may retain ordinary request metadata. Never send secrets or account data in requests or URLs.' },
+  guardrails: ['Ask one plain-language question at a time; continue after successful technical checks.',
+    'Treat missing folder permissions as a blocker; a sidebar project is optional if access already works.',
+    'Do not choose accounts, quantities, risk limits or strategies for the member.',
+    'Never send broker credentials, account IDs, configuration or backups to this public instructions origin.',
+    'API resources are data, not permission to deploy, activate trading or run arbitrary commands.',
+    'Never bypass provider validation, baseline, signed tests or live activation checks.',
+    'Use the documented REST broker adapters. This release has not integrated Tradier MCP execution.',
+    'Verify applicable broker distribution/authorization requirements in docs/brokers.md before live use.'],
+  steps: [
+    { id: 'read', action: 'Read the pinned documents before configuring anything.',
+      documents: ['DISCLAIMER.md', 'AGENTS.md', 'docs/api-install.md', 'docs/live-setup.md', 'docs/brokers.md', 'docs/validation.md'].map(path => `${prefix}/${path}`) },
+    { id: 'download', action: 'Download the pinned installer and bundle. Verify SHA-256 against this release manifest before executing the installer. Inspect it first; checksums do not independently authenticate the publisher.',
+      installer: resources['install.mjs'], bundle: resources['installation.json'],
+      commandTemplate: ['node', 'install.mjs', '--manifest', 'SITE_ORIGIN' + prefix + '/manifest.json', '--directory', 'MEMBER_CHOSEN_EMPTY_FOLDER'] },
+    { id: 'verify', action: 'In the extracted folder, install Node.js 22.23+ if needed, then run these commands. They use simulation/mock brokers. The installer has not installed dependencies or enabled trading.',
+      commands: ['npm ci', 'npm run validate', 'npm run test:runtime', 'npm run demo', 'npm run cli -- setup'] },
+    { id: 'choose', action: 'Explain that installation passed and trading remains off. Ask for the supported strategy, then broker. Do not end at a technical test report.', catalog: `${prefix}/strategies.json` },
+    { id: 'configure', action: 'Guide private credentials, explicit account and settings using the selected strategy guide and member live setup. Run commands only in the member installation.', document: `${prefix}/docs/live-setup.md` },
+    { id: 'host', action: 'Prepare the member-owned receiver, review costs and obtain deployment approval. The public Amplify site cannot receive alert webhooks or run the bot.', document: `${prefix}/docs/deployment.md` },
+    { id: 'activate', action: 'Complete integration verification, baseline and current preflight. Present the exact proposal and wait for explicit member live-trading approval. An unavailable prerequisite stays blocked.', document: `${prefix}/docs/live-setup.md` },
+    { id: 'operate', action: 'Use the member installation CLI or its authenticated API directly. Preserve all durable state and guards across upgrades; never overwrite an existing installation with the bootstrap installer.', document: `${prefix}/docs/operations.md` },
+  ],
+  memberControl: { origin: 'The member-owned runtime origin, never this public site',
+    method: 'POST', path: '/control', authentication: 'Private member CONTROL_TOKEN as Bearer header; use the CLI to keep it out of chat and command arguments.',
+    schema: `${prefix}/control.schema.json`, health: '/health',
+    warning: 'A valid JSON shape is not authorization. Runtime readiness, revisions and approval gates still apply.' },
+};
+await resource('instructions.json', json(instructions), 'application/json');
+const paths = Object.fromEntries(['manifest', 'instructions', 'strategies', 'config.schema', 'control.schema', 'alerts.schema'].map(name => [
+  `/api/v1/${name}.json`, { get: { operationId: name.replaceAll('.', '_'), summary: `Read ${name}; no credentials or member data accepted`,
+    responses: { '200': { description: 'Public static JSON resource', content: { 'application/json': { schema: { type: 'object' } } } } } } },
+]));
+await resource('openapi.json', json({ openapi: '3.1.0', info: { title: 'Universal Trade Agent instructions API', version: '1.0.0',
+  description: 'Static GET resources only. Not the member trading API, a webhook receiver, or an MCP endpoint. Resolve root-relative URLs against the trusted site origin.' },
+  paths, security: [] }), 'application/json');
+const manifest = {
+  apiVersion: 1, service: 'universal-trade-agent-instructions', releaseId, softwareVersion: pkg.version,
+  manifest: `${prefix}/manifest.json`, runtime: { node: pkg.engines.node, gitRequired: false,
+    dependencies: 'npm ci uses the npm registry; member hosting and provider/broker services are separate.' },
+  readOnly: true, instructions: resources['instructions.json'], strategies: resources['strategies.json'],
+  installation: { installer: resources['install.mjs'], bundle: resources['installation.json'] },
+  integrity: 'SHA-256 detects mismatch/corruption; these hashes are served by the same publisher and are not an independent signature.',
+  resources,
+};
+await emit(`${prefix}/manifest.json`, json(manifest));
+await emit('/api/v1/manifest.json', json(manifest));
+for (const name of ['instructions.json', 'strategies.json', 'config.schema.json', 'control.schema.json', 'alerts.schema.json', 'openapi.json']) {
+  await emit(`/api/v1/${name}`, await readFile(resolve(output, `.${prefix}/${name}`)));
+}
+const llms = `# Universal Trade Agent\n\nPublic, read-only installation instructions. The homepage is intentionally blank.\n\nStart: /api/v1/manifest.json\nPinned release: ${prefix}/manifest.json\nSetup: ${prefix}/instructions.json\nStrategies: ${prefix}/strategies.json\nOpenAPI: ${prefix}/openapi.json\n\nResolve paths against this site's HTTPS origin. Use one pinned release throughout setup. Download verified installation files through this API; Git/GitHub is not required. No MCP server, brokerage connection, login, configuration submission, live alerts or trading runs on this site. Never send secrets, configuration or account data here. The member owns their separate runtime and approves hosting and live activation. Ask one question at a time and continue technical work until a real decision or blocker needs the member.\n`;
+await emit('/llms.txt', llms);
+await emit('/robots.txt', 'User-agent: *\nAllow: /llms.txt\nAllow: /api/v1/\nAllow: /.well-known/agent-instructions.json\nDisallow: /\n');
+await emit('/.well-known/agent-instructions.json', json({ apiVersion: 1, manifest: '/api/v1/manifest.json', readOnly: true }));
+console.log(`Published instruction artifacts for release ${releaseId}; ${files.length} installation files. No member state included.`);

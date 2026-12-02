@@ -22,3 +22,30 @@ jobs:
       - run: npm audit --audit-level=high
       - name: Check generated config artifacts
         run: npm run config-artifacts && git diff --exit-code -- config.schema.json config.example.json
+  instructions-site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/agent-site/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix apps/agent-site
+      - run: npm run site:build
+      - run: npm run site:test
+      - run: npm --prefix apps/agent-site run test:installation
+      - run: npm run secret-scan
+      - run: npm audit --prefix apps/agent-site --audit-level=high
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amplify-static-instructions
+          path: apps/agent-site/out
+          include-hidden-files: true
+          retention-days: 7

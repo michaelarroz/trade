@@ -2,6 +2,12 @@
 
 Each installation belongs to one member using their own account and credentials. A personal API grant is not permission to run a centrally operated multi-user brokerage service. Follow the broker's account and API requirements. The framework has separate read/preview transport helpers and live execution adapters gated by persisted member approval and bot-owned intents.
 
+## Distribution and authorization review
+
+Reviewed December 2, 2026: [Tradier's overview](https://docs.tradier.com/brokerage-api/getting-started) distinguishes personal development from public/distributed applications, which it says require Partner status and OAuth. This release implements personal token transport, not Tradier Partner OAuth. Do not infer that public distribution or self-hosting exempts this installation from those terms. Obtain confirmation of the applicable broker-approved authorization path before live use; simulation remains available while that is unresolved.
+
+The [tastytrade API terms currently linked by its developer site](https://assets.tastyworks.com/production/documents/USA/open_api_terms_and_conditions.pdf), section 2(3)(f)-(g), address customer-developed/owned software, prior written approval for other software, and API hubs. Confirm how those requirements apply to the member's use of this distribution. An open-source license, API credential, successful connection or user approval is not itself broker approval or regulatory clearance. These requirements are documentation/setup review items, not a claim that the runtime can automatically verify legal authorization.
+
 ## Tradier
 
 Obtain your own personal production token from [Tradier API Settings](https://web.tradier.com/user/api), following [official setup](https://docs.tradier.com/brokerage-api/getting-started). Store it using `npm run cli -- secret TRADIER_ACCESS_TOKEN`. LIVE uses `https://api.tradier.com/v1`. Sandbox tokens can be used for read-only `connections`; simulation itself does not send sandbox orders.

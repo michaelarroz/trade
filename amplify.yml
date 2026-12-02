@@ -1,0 +1,26 @@
+version: 1
+applications:
+  - appRoot: apps/agent-site
+    frontend:
+      buildPath: /
+      phases:
+        preBuild:
+          commands:
+            - nvm install 22
+            - nvm use 22
+            - npm ci
+            - npm ci --prefix apps/agent-site
+        build:
+          commands:
+            - NEXT_TELEMETRY_DISABLED=1 npm run site:build
+            - npm run site:test
+            - npm run secret-scan
+      artifacts:
+        baseDirectory: apps/agent-site/out
+        files:
+          - '**/*'
+      cache:
+        paths:
+          - node_modules/**/*
+          - apps/agent-site/node_modules/**/*
+          - apps/agent-site/.next/cache/**/*

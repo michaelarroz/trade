@@ -1,0 +1,158 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createPreviewServer } from '../scripts/preview.mjs';
+import { extractBundle, install, validateBundle } from '../scripts/install.mjs';
+
+const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const root = resolve(app, '../..');
+const out = resolve(app, 'out');
+const manifest = JSON.parse(await readFile(join(out, 'api/v1/manifest.json'), 'utf8'));
+const bytesAt = href => readFile(join(out, href));
+const bundle = JSON.parse(await bytesAt(manifest.installation.bundle.href));
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+
+test('pinned resources and source bundle match the exact published bytes and current source', async () => {
+  assert.equal(manifest.apiVersion, 1);
+  assert.match(manifest.releaseId, /^[a-f0-9]{64}$/);
+  assert.equal(manifest.runtime.gitRequired, false);
+  assert.equal(manifest.readOnly, true);
+  assert.deepEqual(JSON.parse(await bytesAt(manifest.manifest)), manifest);
+  for (const resource of Object.values(manifest.resources)) {
+    assert.ok(resource.href.startsWith(`/api/v1/releases/${manifest.releaseId}/`));
+    const bytes = await bytesAt(resource.href);
+    assert.equal(hash(bytes), resource.sha256, resource.href);
+    assert.equal(bytes.length, resource.bytes);
+  }
+  assert.equal(bundle.releaseId, manifest.releaseId);
+  const entries = validateBundle(bundle);
+  for (const file of entries) {
+    assert.deepEqual(file.bytes, await readFile(join(root, file.path)), file.path);
+    assert.doesNotMatch(file.path, /(?:^|\/)(?:\.local|\.git|\.env|node_modules|apps|dist|\.wrangler)(?:\/|$)/);
+  }
+});
+
+test('public API workflow is read-only and keeps member control on the separate installation', async () => {
+  const instructions = JSON.parse(await bytesAt(manifest.instructions.href));
+  assert.equal(instructions.publicService.acceptsCredentials, false);
+  assert.equal(instructions.publicService.acceptsMemberConfiguration, false);
+  assert.equal(instructions.publicService.executesTrades, false);
+  assert.equal(instructions.publicService.hasMcpServer, false);
+  assert.equal(instructions.memberControl.path, '/control');
+  assert.match(instructions.memberControl.origin, /never this public site/);
+  for (const step of instructions.steps) {
+    for (const href of [...(step.documents ?? []), ...[step.document, step.catalog].filter(Boolean)]) await bytesAt(href);
+  }
+  const strategies = JSON.parse(await bytesAt(manifest.strategies.href));
+  assert.deepEqual(strategies.strategies.map(strategy => strategy.id), ['infolytics-overnight-v1']);
+  const api = JSON.parse(await bytesAt(manifest.resources['openapi.json'].href));
+  for (const [path, methods] of Object.entries(api.paths)) {
+    assert.deepEqual(Object.keys(methods), ['get']);
+    JSON.parse(await bytesAt(path));
+  }
+  const schema = JSON.parse(await bytesAt(manifest.resources['control.schema.json'].href));
+  assert.ok(JSON.stringify(schema).includes('activate-live'));
+  assert.ok(JSON.stringify(schema).includes('ENABLE LIVE TRADING'));
+  assert.equal(JSON.parse(await bytesAt(manifest.resources['config.example.json'].href)).liveEnabled, false);
+});
+
+test('installer refuses tampering, unsafe paths and duplicate paths before writing', async () => {
+  const temporary = await mkdtemp(join(tmpdir(), 'uta-installer-validation-'));
+  try {
+    const badHash = structuredClone(bundle);
+    badHash.files[0].sha256 = '0'.repeat(64);
+    await assert.rejects(extractBundle(badHash, join(temporary, 'invalid')), /CHECKSUM/);
+    for (const path of ['../outside.mjs', '/outside.mjs', 'src/../../outside.ts', '.local/secrets.json', 'src/.private/secret.ts', 'src\\evil.ts']) {
+      const unsafe = structuredClone(bundle); unsafe.files[0].path = path;
+      assert.throws(() => validateBundle(unsafe), /UNSAFE/);
+    }
+    const duplicate = structuredClone(bundle); duplicate.files.push(duplicate.files[0]);
+    assert.throws(() => validateBundle(duplicate), /DUPLICATE/);
+    assert.deepEqual(await readdir(temporary), []);
+  } finally { await rm(temporary, { recursive: true, force: true }); }
+});
+
+test('source installation works without Git and refuses overwrite or a symlink destination', async () => {
+  const temporary = await mkdtemp(join(tmpdir(), 'uta-install-'));
+  try {
+    const directory = join(temporary, 'My Trading Bot');
+    const result = await extractBundle(bundle, directory);
+    assert.equal(result.tradingEnabled, false);
+    assert.equal(result.files, bundle.files.length);
+    assert.ok(!(await readdir(directory)).includes('.git'));
+    assert.ok(!(await readdir(directory)).includes('.local'));
+    await writeFile(join(directory, 'keep.txt'), 'member-owned state');
+    await assert.rejects(extractBundle(bundle, directory), /EMPTY_REAL_DIRECTORY/);
+    assert.equal(await readFile(join(directory, 'keep.txt'), 'utf8'), 'member-owned state');
+    const link = join(temporary, 'link'); await symlink(directory, link, 'dir');
+    await assert.rejects(extractBundle(bundle, link), /EMPTY_REAL_DIRECTORY/);
+  } finally { await rm(temporary, { recursive: true, force: true }); }
+});
+
+test('network installer uses pinned same-origin HTTPS artifacts, verifies hash and rejects release mismatch', async t => {
+  const temporary = await mkdtemp(join(tmpdir(), 'uta-network-installer-'));
+  let tamper = false;
+  let mismatch = false;
+  let foreignArtifact = false;
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input); requests.push(url);
+    assert.equal(url.origin, 'https://setup.example.test');
+    assert.equal(options.redirect, 'error');
+    const alteredBundle = JSON.stringify({ ...bundle, releaseId: '0'.repeat(64) });
+    if (url.pathname === manifest.manifest) {
+      const response = structuredClone(manifest);
+      if (mismatch) response.installation.bundle.sha256 = hash(alteredBundle);
+      if (foreignArtifact) response.installation.bundle.href = 'https://untrusted.example/installation.json';
+      return Response.json(response);
+    }
+    if (url.pathname === manifest.installation.bundle.href) return new Response(tamper ? '{}' : mismatch ? alteredBundle : await bytesAt(url.pathname));
+    throw new Error('Unexpected network request');
+  });
+  try {
+    const result = await install(`https://setup.example.test${manifest.manifest}`, join(temporary, 'installed'));
+    assert.equal(result.releaseId, manifest.releaseId);
+    assert.equal(requests.length, 2);
+    tamper = true;
+    await assert.rejects(install(`https://setup.example.test${manifest.manifest}`, join(temporary, 'tampered')), /CHECKSUM/);
+    tamper = false;
+    mismatch = true;
+    await assert.rejects(install(`https://setup.example.test${manifest.manifest}`, join(temporary, 'mismatch')), /RELEASE_MISMATCH/);
+    mismatch = false;
+    foreignArtifact = true;
+    await assert.rejects(install(`https://setup.example.test${manifest.manifest}`, join(temporary, 'foreign')), /INVALID_ARTIFACT/);
+    for (const url of ['http://setup.example.test/api/v1/manifest.json', 'https://setup.example.test/api/v1/manifest.json?key=not-a-secret', 'https://user:pass@setup.example.test/api/v1/manifest.json']) {
+      await assert.rejects(install(url, join(temporary, 'unsafe')), /PUBLIC_HTTPS/);
+    }
+    assert.deepEqual(await readdir(temporary), ['installed']);
+  } finally { await rm(temporary, { recursive: true, force: true }); }
+});
+
+test('static export serves a blank homepage and JSON resources, not trading or write endpoints', async () => {
+  const server = createPreviewServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const page = await fetch(origin);
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    const body = html.match(/<body[^>]*>([\s\S]*?)<\/body>/)?.[1] ?? 'BODY_MISSING';
+    const visible = body.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '').replace(/<[^>]*>/g, '').trim();
+    assert.equal(visible, '');
+    assert.doesNotMatch(html, /<form\b|<input\b|<button\b|<iframe\b/);
+    const discovery = await fetch(`${origin}/llms.txt`);
+    assert.match(await discovery.text(), /api\/v1\/manifest.json/);
+    const api = await fetch(`${origin}/api/v1/manifest.json`);
+    assert.match(api.headers.get('content-type'), /application\/json/);
+    assert.equal((await api.json()).releaseId, manifest.releaseId);
+    for (const path of ['/control', '/webhooks/trade-alerts', '/mcp', '/api/v1/unknown.json']) {
+      assert.equal((await fetch(origin + path)).status, 404, path);
+    }
+    assert.equal((await fetch(origin + '/api/v1/manifest.json', { method: 'POST', body: '{}' })).status, 405);
+    assert.equal((await fetch(origin + '/api/v1/manifest.json?account=example')).status, 400);
+  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+});

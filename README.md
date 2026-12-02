@@ -1,6 +1,6 @@
 # Universal Trade Agent
 
-An independent, agent-operated trading automation framework for personal installations. Configure it through Codex or Claude Code and an authenticated CLI. There is no frontend, shared trading account, or paid LLM runtime dependency.
+An independent, agent-operated trading automation framework for personal installations. Configure it through Codex or Claude Code and an authenticated CLI. A separate React/Next.js publisher app provides public installation and configuration resources for agents, with an intentionally blank homepage. There is no member dashboard, shared trading account, or paid LLM runtime dependency.
 
 **Live broker routing is implemented for the Infolytics strategy: Tradier market orders and tastytrade step-down credit orders.** New installations start paused in simulation. A member selects LIVE mode, configures their own production account, passes current preflight checks, and explicitly approves activation. Editing `liveEnabled` is not an activation method.
 
@@ -8,7 +8,7 @@ An independent, agent-operated trading automation framework for personal install
 
 ## Give this to your agent
 
-Start a new chat in Codex desktop or Claude Code and paste the full [member setup prompt](docs/member-agent-prompt.txt). It asks the agent to create a dedicated installation folder, download this public repository, and guide you through setup. No repository invitation, GitHub token, fork, or new GitHub repository is needed.
+Give your agent the publisher's deployed site URL and the full [member setup prompt](docs/member-agent-prompt.txt). The agent reads `/llms.txt` and `/api/v1/manifest.json`, pins a release, verifies its installer and downloads the complete application through the API. It creates a dedicated installation folder and guides setup. Members do not need Git, GitHub access, a fork or a repository clone. See [API installation](docs/api-install.md). No production instructions-site URL is assumed by this repository.
 
 The agent can create the folder when it has file and terminal access. Creating or attaching a project in the app depends on its available tools; if you need to select a folder or grant access yourself, the prompt tells the agent to walk you through that step. No original owner chats or private files are needed.
 
@@ -16,9 +16,15 @@ Setup should proceed one question at a time. After installation and practice che
 
 For a technical walkthrough, use [live setup](docs/live-setup.md). The agent handles installation and commands; you supply your own credentials privately and approve your settings, hosting, and live activation.
 
+## Publish the agent instructions site
+
+The Next.js app at `apps/agent-site` is ready to build as a static AWS Amplify deployment. Use `npm ci`, `npm ci --prefix apps/agent-site`, `npm run site:build`, and `npm run site:test`. The root `amplify.yml` publishes only `apps/agent-site/out`. Follow [Amplify setup](docs/amplify-site.md) for static hosting, headers, endpoint verification and the member handoff prompt. Actual AWS deployment requires the owner's account and approval.
+
+The public site distributes instructions, schemas and a versioned installation bundle. It has no broker credentials, member database, live alert receiver, trading runtime or configuration-write API. Members' agents configure their separate installations directly. The publisher homepage is blank; its static resources remain publicly readable. Hosting providers may retain request metadata.
+
 ## Verify locally
 
-Use Node.js 22.23+ and Git:
+Use Node.js 22.23+ from a source checkout or verified API installation:
 
 ```sh
 npm ci
@@ -45,6 +51,8 @@ The tests and demo use synthetic evidence and mocked HTTP, including tests of th
 
 | Guide | Purpose |
 |---|---|
+| [API installation](docs/api-install.md) | Agent setup without Git or GitHub |
+| [Amplify instructions site](docs/amplify-site.md) | Publish the blank-homepage Next.js app and static API |
 | [Live setup](docs/live-setup.md) | Member-controlled path from installation to live activation |
 | [Member agent prompt](docs/member-agent-prompt.txt) | Copy/paste instructions for a nontechnical member |
 | [Basic setup](docs/setup.md) | Local service, secrets, configuration and commands |

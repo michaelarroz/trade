@@ -2,6 +2,8 @@
 
 The CLI helps an agent operate deterministic code. No frontend or online LLM inference is required for execution or recovery. Every installation has one member, persistent state, provider credentials and broker connection.
 
+The separate publisher app at `apps/agent-site` is a static React/Next.js instructions API for AWS Amplify. Its homepage is blank. It distributes versioned schemas, instructions and a checksum-verified installation bundle without requiring member Git access. It imports validators only during build and has no deployed trading runtime, database, broker credentials or member configuration endpoints. Agents apply settings directly to member-owned installations. See [API installation](api-install.md) and [publisher deployment](amplify-site.md).
+
 | Layer | Files | Responsibility |
 |---|---|---|
 | Provider | `src/providers/infolytics.ts` | Authorized snapshots, durable rate reservation, raw-body signature verification |

@@ -6,9 +6,9 @@ Live routing exists in the code. Development tests use mocked broker responses; 
 
 ## 1. Install and test
 
-Paste the full [member setup prompt](member-agent-prompt.txt) into Codex desktop or Claude Code. It tells your agent to create a dedicated folder and clone `https://github.com/michaelarroz/trade` there. If the agent needs folder access first, it will guide you through the required app steps. The repository is public; downloading it needs no invitation, GitHub token, fork, or new GitHub repository. Creating a folder does not automatically create a project entry in every agent app.
+Give your agent the publisher's instructions-site URL and [member setup prompt](member-agent-prompt.txt). Follow [API installation](api-install.md) to download and verify a pinned source bundle into a dedicated empty folder. No Git, GitHub account or repository clone is required. If folder permissions are missing, the agent guides that step; sidebar organization is optional when access already works. An existing installation must follow the operations/update guide rather than a fresh extraction.
 
-Install Node.js 22.23+ and Git, then run:
+Install Node.js 22.23+, then run these commands from the extracted installation folder:
 
 ```sh
 npm ci

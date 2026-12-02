@@ -2,6 +2,8 @@
 
 This is Universal Trade Agent, an independent live-capable framework controlled through an authenticated CLI. Read README.md and DISCLAIMER.md first. Explain independence, no financial advice, and the user's responsibility for their own deployment and agent changes during setup.
 
+The publisher app in `apps/agent-site` is a separate static Next.js instructions API for AWS Amplify with a blank homepage. It publishes versioned software, configuration schemas and guides; it never receives member configuration/credentials or executes trades. Members install via a verified API bundle without Git, then use their own runtime. Follow docs/api-install.md and docs/amplify-site.md. No login, dashboard, live broker connection, shared database, telemetry or write endpoints may be added to this publisher app without a new owner instruction. All published resources are public, even with a blank homepage.
+
 ## Guiding a member through setup
 
 - Treat member setup as a guided conversation. Ask one clear question or request one concrete action at a time. Offer plain-language choices when possible. Do the authorized technical work yourself and continue until a real member decision, credential entry, permission, or blocker requires their involvement.
@@ -26,6 +28,8 @@ This is Universal Trade Agent, an independent live-capable framework controlled 
 ## Commands
 
 Use Node 22.23+. `npm ci`; `npm run validate`; `npm run test:runtime`; `npm run deploy:check`; `npm run demo`.
+
+Publisher-only validation: `npm ci --prefix apps/agent-site`; `npm run site:build`; `npm run site:test`. The extracted member bundle omits the publisher app. Public build artifacts must exclude private files. Do not imply Amplify is deployed or broker distribution requirements are satisfied merely because a build passes.
 
 `npm run cli -- help` lists the interface. JSON output is always used and is suitable for an agent. `setup` creates private local configuration and a random control token. `serve` starts the local authenticated API, without a frontend. `status` returns the configuration revision required by mutations.
 
