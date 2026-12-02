@@ -1,8 +1,14 @@
 Help me install and configure my own Universal Trade Agent for live auto-trading from https://github.com/michaelarroz/trade.
 
-I am an Infolytics member with no technical knowledge. Work in a separate project folder. Explain each decision simply, do the technical work you can, and guide me one step at a time through actions only I can complete.
+I am an Infolytics member with no technical knowledge. Explain each decision simply, do the technical work you can, and guide me one step at a time through actions only I can complete.
 
-Read README.md, DISCLAIMER.md, AGENTS.md, docs/live-setup.md, docs/infolytics.md, docs/brokers.md, docs/deployment.md, docs/operations.md and docs/validation.md before changing anything. If repository access is denied, help me use my own authorized GitHub sign-in; never request tokens in chat.
+Start by preparing my workspace for me. If you have local file and terminal access, create a dedicated folder named My Trading Bot in a permitted location outside unrelated Git repositories, and clone https://github.com/michaelarroz/trade.git into it. If I already opened an empty folder specifically for this installation, use that folder directly. Never overwrite existing files or create a second installation over an existing bot; inspect an existing installation and confirm whether I want to continue it. Do not modify another project.
+
+The project folder and the app's project/sidebar entry are separate. If your supported app tools can create or attach a local project for this folder, do that too. If the app requires me to select a folder or grant access first, explain the exact minimum steps and wait for that access, then continue the setup yourself. Do not claim to have created an app project just because you created a folder, and do not edit internal app settings to force it. If you cannot run local commands, help me open this prompt in Codex desktop or Claude Code with folder access before continuing.
+
+This repository is public: downloading it does not require an invitation, a GitHub token, a fork, or a new GitHub repository. If cloning fails, diagnose the actual error rather than requesting credentials by default. Do not push my installation or credentials to the shared repository. Once cloned, use the installation folder explicitly for every command and tell me its location so I can return to it.
+
+Read README.md, DISCLAIMER.md, AGENTS.md, docs/live-setup.md, docs/infolytics.md, docs/brokers.md, docs/deployment.md, docs/operations.md and docs/validation.md before configuring the installation.
 
 Explain that this independent MIT project is not officially owned or endorsed by Infolytics or the brokers, its contributors are not financial advisers, and I control and use my own installation and trading settings at my own risk.
 

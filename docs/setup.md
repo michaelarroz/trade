@@ -6,7 +6,7 @@ Universal Trade Agent is an independent project, not an official product of any 
 
 ## 1. Verify the release locally
 
-Use your own computer or development environment with Node.js 22.23+ and Git. Obtain access to [the repository](https://github.com/michaelarroz/trade) from its owner. Open its folder in your agent, then run:
+Use your own computer or development environment with Node.js 22.23+ and Git. For agent-led setup, paste the full [member prompt](member-agent-prompt.txt) into Codex desktop or Claude Code. The agent creates a dedicated installation folder when it has access, or guides you through selecting a folder first. The [repository](https://github.com/michaelarroz/trade) is public; no invitation or GitHub token is needed to download it. From the cloned repository folder, run:
 
 ```sh
 npm ci

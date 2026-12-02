@@ -8,7 +8,9 @@ An independent, agent-operated trading automation framework for personal install
 
 ## Give this to your agent
 
-Copy [the member setup prompt](docs/member-agent-prompt.txt) into your agent. It contains the repository URL and a complete task description; no original owner chats or private files are needed. Repository access must be granted separately if the repository is private.
+Start a new chat in Codex desktop or Claude Code and paste the full [member setup prompt](docs/member-agent-prompt.txt). It asks the agent to create a dedicated installation folder, download this public repository, and guide you through setup. No repository invitation, GitHub token, fork, or new GitHub repository is needed.
+
+The agent can create the folder when it has file and terminal access. Creating or attaching a project in the app depends on its available tools; if you need to select a folder or grant access yourself, the prompt tells the agent to walk you through that step. No original owner chats or private files are needed.
 
 For a technical walkthrough, use [live setup](docs/live-setup.md). The agent handles installation and commands; you supply your own credentials privately and approve your settings, hosting, and live activation.
 

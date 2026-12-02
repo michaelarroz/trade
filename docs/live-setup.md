@@ -6,7 +6,7 @@ Live routing exists in the code. Development tests use mocked broker responses; 
 
 ## 1. Install and test
 
-Have your agent clone `https://github.com/michaelarroz/trade` into a separate folder. If private, obtain repository access from its owner. Use your own GitHub sign-in; do not paste a token into chat.
+Paste the full [member setup prompt](member-agent-prompt.txt) into Codex desktop or Claude Code. It tells your agent to create a dedicated folder and clone `https://github.com/michaelarroz/trade` there. If the agent needs folder access first, it will guide you through the required app steps. The repository is public; downloading it needs no invitation, GitHub token, fork, or new GitHub repository. Creating a folder does not automatically create a project entry in every agent app.
 
 Install Node.js 22.23+ and Git, then run:
 
