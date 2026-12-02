@@ -30,13 +30,14 @@ export const snapshotSchema = z.object({
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export const configSchema = z.object({
   schemaVersion: z.literal(1), revision: z.number().int().positive(),
-  mode: z.literal('SIMULATION'), liveEnabled: z.literal(false),
+  mode: z.enum(['SIMULATION', 'LIVE']), liveEnabled: z.boolean(),
   strategy: z.literal('infolytics-overnight-v1'), paused: z.boolean(),
   broker: z.enum(['tradier', 'tastytrade']), environment: z.enum(['sandbox', 'production']),
   accountId: z.string().regex(/^[A-Za-z0-9-]{1,40}$/).nullable(),
   strategySettings: infolyticsSettingsSchema,
 }).strict().refine(c => c.strategySettings.pricing.kind === 'UNSET' ||
-  c.strategySettings.pricing.kind === infolyticsExecutionModes[c.broker]);
+  c.strategySettings.pricing.kind === infolyticsExecutionModes[c.broker])
+  .refine(c => c.mode === 'LIVE' ? c.environment === 'production' : !c.liveEnabled);
 export type Config = z.infer<typeof configSchema>;
 export const defaultConfig: Config = {
   schemaVersion: 1, revision: 1, mode: 'SIMULATION', liveEnabled: false,
@@ -52,7 +53,7 @@ export function requireThat(value: unknown, code: string): asserts value {
 }
 export function safeError(e: unknown): string { return e instanceof Blocked ? e.code : 'INVALID_OR_UNVERIFIED_DATA'; }
 export function masked(account: string | null): string | null { return account ? `***${account.slice(-4)}` : null; }
-export type OrderStatus = 'WORKING' | 'PARTIALLY_FILLED' | 'FILLED' | 'CANCELED' | 'REJECTED' | 'EXPIRED' | 'UNKNOWN';
+export type OrderStatus = 'PENDING' | 'WORKING' | 'PARTIALLY_FILLED' | 'FILLED' | 'CANCELED' | 'REJECTED' | 'EXPIRED' | 'UNKNOWN';
 export interface Leg { symbol: string; side: 'Buy to Open' | 'Sell to Open'; quantity: number; }
 export interface OrderArgs {
   index: Index; expiration: string; quantity: number; legs: Leg[]; credit: number | null;
@@ -70,4 +71,4 @@ export interface Contract {
 export interface Preflight { contracts: Contract[]; buyingPower: number; permissions: boolean;
   existingExposure: boolean; feesPerCondor: number; }
 export interface Session { date: string; close: string; next: string; }
-export interface Calendar { sessions: Session[]; simulationOnly: true; }
+export interface Calendar { sessions: Session[]; simulationOnly: boolean; }

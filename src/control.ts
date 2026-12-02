@@ -3,36 +3,46 @@ import { Coordinator } from './coordinator.js';
 import { type Config, configSchema, masked, requireThat, safeError } from './model.js';
 import { readBounded, verifyWebhook, digest } from './providers/infolytics.js';
 import { strategyRegistry } from './strategies/registry.js';
+import { backup, restore } from './runtime/archive.js';
 
 export const commandSchema = z.discriminatedUnion('command', [
   z.object({ command: z.enum(['status', 'diagnostics', 'latest-alerts', 'working-orders', 'fills', 'export', 'strategies',
-    'provider-check', 'baseline', 'recover', 'pause', 'resume', 'upgrade', 'uninstall']) }).strict(),
+    'backup', 'prepare-live', 'deactivate-live', 'provider-check', 'baseline', 'recover', 'pause', 'resume', 'upgrade', 'uninstall']) }).strict(),
+  z.object({ command: z.literal('restore'), archive: z.unknown(), confirm: z.literal('RESTORE INTO EMPTY INSTALLATION') }).strict(),
+  z.object({ command: z.literal('activate-live'), proposalId: z.string().uuid(), confirmation: z.literal('ENABLE LIVE TRADING') }).strict(),
   z.object({ command: z.enum(['configure', 'preview']), config: configSchema, expectedRevision: z.number().int().positive() }).strict(),
   z.object({ command: z.literal('quantities'), SPX: z.number().int().min(0), RUT: z.number().int().min(0), expectedRevision: z.number().int().positive() }).strict(),
   z.object({ command: z.literal('cancel'), intentId: z.string().min(1).max(1000) }).strict(),
 ]);
 export type Command = z.infer<typeof commandSchema>;
 function redactedConfig(c: Config) { return { ...c, accountId: masked(c.accountId) }; }
-export function readiness() {
-  return { simulationMechanicsAvailable: true, liveReady: false, liveEnabled: false, blockers: [
-    'LIVE_EXECUTION_COMPILED_OUT', 'ACCOUNT_SPECIFIC_PREVIEW_AND_PERMISSIONS_UNVERIFIED',
-    'BROKER_PM_CONTRACT_QUOTE_AND_HOURS_INTEGRATION_PENDING', 'LIVE_CALENDAR_AND_LEVEL_RANGE_UNVERIFIED',
-    'MEMBER_TIMING_PRICING_RISK_APPROVAL_REQUIRED', 'CLOUD_RESOURCE_AND_NETWORK_VALIDATION_REQUIRED',
-    'NO_AUTOMATED_EXIT_OR_SETTLEMENT_IMPLEMENTED',
-  ] };
+export function readiness(config?: Config) {
+  return { simulationMechanicsAvailable: true, liveExecutionAvailable: true,
+    liveReady: config?.mode === 'LIVE' && config.liveEnabled, liveEnabled: config?.liveEnabled ?? false,
+    paused: config?.paused ?? true,
+    blockers: config?.mode === 'LIVE' && config.liveEnabled ? [] : ['MEMBER_LIVE_CONFIGURATION_AND_ACTIVATION_REQUIRED'],
+    limitations: ['NO_AUTOMATED_EARLY_EXIT', 'TASTYTRADE_PARTIAL_FILLS_STOP_REPRICING',
+      'UNCERTAIN_BROKER_SUBMISSIONS_REQUIRE_RECONCILIATION_NEVER_BLIND_RETRY'],
+  };
 }
-export async function control(engine: Coordinator, raw: unknown): Promise<unknown> {
+export async function control(engine: Coordinator, raw: unknown, controlToken = ''): Promise<unknown> {
   const command = commandSchema.parse(raw);
+  if (command.command === 'backup') return backup(engine.store, controlToken);
+  if (command.command === 'restore') return restore(engine.store, controlToken, command.archive);
   if (command.command === 'provider-check') return engine.checkProvider();
+  if (command.command === 'prepare-live') return engine.prepareLive();
+  if (command.command === 'activate-live') return redactedConfig(await engine.activateLive(command.proposalId, command.confirmation));
+  if (command.command === 'deactivate-live') return redactedConfig(await engine.deactivateLive());
   if (command.command === 'strategies') return Object.entries(strategyRegistry).map(([id, s]) => ({ id, label: s.label, executionModes: s.executionModes }));
   if (command.command === 'configure' || command.command === 'preview') {
-    if (command.command === 'preview') return { proposed: redactedConfig(command.config), readiness: readiness(),
+    if (command.command === 'preview') return { proposed: redactedConfig(command.config), readiness: readiness(command.config),
       effect: 'Future unclaimed intents only; existing allocations and positions are unchanged.' };
     return redactedConfig(await engine.configure(command.config, command.expectedRevision));
   }
   if (command.command === 'quantities') {
     const config = await engine.config();
-    return { config: redactedConfig(await engine.configure({ ...config, strategySettings: { ...config.strategySettings, quantities: { SPX: command.SPX, RUT: command.RUT } } }, command.expectedRevision)),
+    return { config: redactedConfig(await engine.configure({ ...config, liveEnabled: false, paused: config.mode === 'LIVE' ? true : config.paused,
+      strategySettings: { ...config.strategySettings, quantities: { SPX: command.SPX, RUT: command.RUT } } }, command.expectedRevision)),
       effect: 'Future unclaimed intents only; zero does not cancel an order or close a position.' };
   }
   if (command.command === 'pause' || command.command === 'resume') return redactedConfig(await engine.pause(command.command === 'pause'));
@@ -49,11 +59,11 @@ export async function control(engine: Coordinator, raw: unknown): Promise<unknow
   for (const i of intents) { const id = await digest(i.id); idMap.set(i.id, id); i.id = id; }
   const publicState = { ...s, config: redactedConfig(s.config), intents,
     tasks: s.tasks.map(t => ({ ...t, id: t.intentId ? `${t.kind}:${idMap.get(t.intentId) ?? 'unknown'}` : t.id,
-      intentId: t.intentId ? idMap.get(t.intentId) : undefined })), deadLetters: s.deadLetters.map(() => ({ requiresReview: true })), readiness: readiness() };
+      intentId: t.intentId ? idMap.get(t.intentId) : undefined })), deadLetters: s.deadLetters.map(() => ({ requiresReview: true })), readiness: readiness(s.config) };
   if (command.command === 'latest-alerts') return { latest: s.latest, authoritativeForNewEntry: false };
   if (command.command === 'working-orders') return intents.filter(i => !['FILLED', 'CANCELED', 'EXPIRED', 'REJECTED', 'BLOCKED'].includes(i.state));
-  if (command.command === 'fills') return intents.flatMap(i => i.orders.filter(o => o.filled > 0).map(o => ({ intentId: i.id, ...o, simulated: true })));
-  if (command.command === 'diagnostics') return { diagnostic: s.diagnostic, pendingTasks: s.tasks.length, deadLetters: s.deadLetters.length, readiness: readiness() };
+  if (command.command === 'fills') return intents.flatMap(i => i.orders.filter(o => o.filled > 0).map(o => ({ intentId: i.id, ...o, simulated: i.config.mode === 'SIMULATION' })));
+  if (command.command === 'diagnostics') return { diagnostic: s.diagnostic, pendingTasks: s.tasks.length, deadLetters: s.deadLetters.length, readiness: readiness(s.config) };
   return publicState;
 }
 export interface ReceiverSecrets { controlToken: string; webhookSecret: string; webhookId: string; }
@@ -69,7 +79,10 @@ export async function handleRequest(request: Request, engine: Coordinator, secre
   try {
     const url = new URL(request.url);
     requireThat(!url.search && !url.hash, 'QUERY_NOT_ALLOWED');
-    if (url.pathname === '/health' && request.method === 'GET') return Response.json({ service: 'universal-trade-agent', mode: 'SIMULATION', liveEnabled: false });
+    if (url.pathname === '/health' && request.method === 'GET') {
+      const config = await engine.config();
+      return Response.json({ service: 'universal-trade-agent', mode: config.mode, liveEnabled: config.liveEnabled, paused: config.paused });
+    }
     if (url.pathname === '/webhooks/trade-alerts' && request.method === 'POST') {
       const { body, hash } = await verifyWebhook(request, secrets.webhookSecret, secrets.webhookId, now);
       const receipt = await engine.receive(body, hash);
@@ -77,13 +90,13 @@ export async function handleRequest(request: Request, engine: Coordinator, secre
     }
     if (url.pathname === '/control' && request.method === 'POST') {
       if (!await authenticated(request, secrets.controlToken)) return Response.json({ error: 'UNAUTHORIZED' }, { status: 401 });
-      const command = commandSchema.parse(JSON.parse(await readBounded(request, 32768)));
+      const command = commandSchema.parse(JSON.parse(await readBounded(request, 8 * 1024 * 1024)));
       if (command.command === 'cancel') {
         const match = (await engine.snapshot()).intents;
         const found = (await Promise.all(match.map(async i => ({ i, hash: await digest(i.id) })))).find(v => v.hash === command.intentId);
         requireThat(found, 'BOT_INTENT_NOT_FOUND'); command.intentId = found.i.id;
       }
-      return Response.json(await control(engine, command));
+      return Response.json(await control(engine, command, secrets.controlToken));
     }
     return Response.json({ error: 'NOT_FOUND' }, { status: 404 });
   } catch (e) { return Response.json({ error: safeError(e) }, { status: 400 }); }

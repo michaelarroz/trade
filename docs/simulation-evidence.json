@@ -22,8 +22,8 @@
   "result": [
     {
       "intentId": "624a6eecef4074a45dd71678bb438447cbc9d2b3c6308ca3c183d381f54260dc",
-      "id": "sim-c15848b0-3c07-48e2-ab0d-65a25fcb9e78",
-      "correlation": "6abcf456-1c8f-4fcf-b46e-76d4a0da5ba0",
+      "id": "sim-523392d6-9669-49a0-aa6c-6f869d495ea3",
+      "correlation": "7568ce42-3192-4cdb-8517-6e33b33dfc32",
       "status": "FILLED",
       "quantity": 4,
       "filled": 4,
@@ -33,8 +33,8 @@
     },
     {
       "intentId": "d3a57f138f2ce18305180dd84cbe94197143785fb7014db3097241ceac403949",
-      "id": "sim-24276361-a215-4cc9-baeb-bfb7705cc782",
-      "correlation": "a08209f0-71ca-448e-a5a8-3994fefc8ab0",
+      "id": "sim-38d2cebe-861c-40b9-966c-7a6de1301f41",
+      "correlation": "39f1ca49-94c2-41bb-8b43-792c8fd1c0c9",
       "status": "FILLED",
       "quantity": 4,
       "filled": 4,
@@ -52,16 +52,17 @@
     "deadLetters": 0,
     "readiness": {
       "simulationMechanicsAvailable": true,
+      "liveExecutionAvailable": true,
       "liveReady": false,
       "liveEnabled": false,
+      "paused": false,
       "blockers": [
-        "LIVE_EXECUTION_COMPILED_OUT",
-        "ACCOUNT_SPECIFIC_PREVIEW_AND_PERMISSIONS_UNVERIFIED",
-        "BROKER_PM_CONTRACT_QUOTE_AND_HOURS_INTEGRATION_PENDING",
-        "LIVE_CALENDAR_AND_LEVEL_RANGE_UNVERIFIED",
-        "MEMBER_TIMING_PRICING_RISK_APPROVAL_REQUIRED",
-        "CLOUD_RESOURCE_AND_NETWORK_VALIDATION_REQUIRED",
-        "NO_AUTOMATED_EXIT_OR_SETTLEMENT_IMPLEMENTED"
+        "MEMBER_LIVE_CONFIGURATION_AND_ACTIVATION_REQUIRED"
+      ],
+      "limitations": [
+        "NO_AUTOMATED_EARLY_EXIT",
+        "TASTYTRADE_PARTIAL_FILLS_STOP_REPRICING",
+        "UNCERTAIN_BROKER_SUBMISSIONS_REQUIRE_RECONCILIATION_NEVER_BLIND_RETRY"
       ]
     }
   }

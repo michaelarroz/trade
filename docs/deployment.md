@@ -1,6 +1,6 @@
-# Cloudflare target and deployment gate
+# Personal Cloudflare deployment
 
-No cloud resources were created or changed during this build. `wrangler.jsonc` describes a simulation-only Worker and one SQLite-backed Durable Object named for a personal installation. `workers_dev` is disabled; no public route is selected. Do not deploy this as a live trading system.
+No cloud resources were created or changed during this build. `wrangler.jsonc` describes the live-capable Worker and one SQLite-backed Durable Object. The tracked template leaves public routing disabled. `deployment-plan` creates your own private deployment configuration with a personal workers.dev HTTPS endpoint. New remote installations remain paused in simulation until you configure and activate LIVE mode.
 
 ## Capabilities checked against official docs
 
@@ -29,8 +29,28 @@ Retention is seven days for completed receipts, a hard 10,000-receipt admission 
 
 1. Create your own Cloudflare account and complete signup/2FA yourself. Confirm free-plan eligibility and capacity; do not enroll in a paid plan automatically.
 2. Choose your own stable hostname and Worker route. Preserve the Durable Object namespace on upgrades. No AWS account is required.
-3. Run the dry run first. Install `CONTROL_TOKEN`, `TRADE_ALERT_API_KEY`, `WEBHOOK_SIGNING_SECRET`, and `WEBHOOK_ID` through Cloudflare's secret interface. `wrangler secret put NAME` prompts privately; never append the value to a command. A local `.local/secrets.json` file is not automatically uploaded. No broker secrets are required by this simulation Worker.
+3. Run the dry run first. Install `CONTROL_TOKEN`, `TRADE_ALERT_API_KEY`, `WEBHOOK_SIGNING_SECRET`, and `WEBHOOK_ID` through Cloudflare's secret interface. `wrangler secret put NAME` prompts privately; never append the value to a command. A local `.local/secrets.json` file is not automatically uploaded. LIVE also needs your selected broker credentials. The CLI `upload-secrets --confirm` transfers the selected values through private stdin; it prints only secret names. It requires the reviewed `.local/worker.json` configuration and your authenticated Wrangler session.
 4. Deploy only after explicitly reviewing the concrete bundle/configuration and authorizing deployment. Establish HTTPS on port 443, then follow the callback verification and baseline process in the setup guide.
 5. Verify actual resource use, alarm behavior, backup/restore, secret rotation, egress, provider delivery and API authorization. Recheck current quotas. If reliable operation cannot fit the selected plan, keep deployment/live operation blocked and present the measured constraints.
 
-The Worker intentionally has no approved calendar or real broker execution adapter. It can receive and verify notifications, store baselines, expose authenticated status and demonstrate durable processing, but cannot clear live readiness. Future live integration must verify actual exact-contract hours, quotes, account permissions and broker compatibility. No perpetual-free-cost claim is made.
+The Worker obtains LIVE calendars and broker evidence from the selected production connection. Each alarm processes one durable task to limit work per invocation. Native replacement recovery can require multiple broker reads; monitor request/CPU limits with your actual order history. Never assume a free plan guarantees the required timing or capacity. If measurements exceed the selected plan, pause and review capacity with the member. Do not enable a paid plan automatically.
+
+## Prepared deployment commands
+
+From the project folder, after the member chooses a unique Worker name:
+
+```sh
+npm run cli -- deployment-plan YOUR_WORKER_NAME
+npx wrangler deploy --config .local/worker.json --dry-run
+```
+
+The plan does not deploy or change an account. It creates one private configuration file, refuses to overwrite an existing plan, and includes no credentials. Review its name, route and namespace. Authenticate Wrangler to the member's intended Cloudflare account and confirm that account before deployment. Only after the member approves the concrete plan:
+
+```sh
+npx wrangler deploy --config .local/worker.json
+npm run cli -- upload-secrets --confirm
+```
+
+Use the returned HTTPS origin as `UTA_URL` and follow [live-setup.md](live-setup.md) for callback registration, the second secret upload, signed verification/test, baseline and activation. Uploads may restart the Worker; changed credentials automatically revoke activation. Keep the same Worker/namespace on ordinary upgrades.
+
+Before live activation, verify the deployed HTTPS health/control endpoint, a real signed provider test, account preview responses and encrypted backup retrieval. Test restore into an empty replacement using the same private control token while the old installation is stopped; do not run two copies of one trading ledger. Observe alarms, CPU/subrequest quotas and network latency in the member's actual Cloudflare account. Local workerd tests and dry runs are development evidence, not hosted operational proof.

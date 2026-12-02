@@ -1,6 +1,10 @@
-import type { Alert, BrokerOrder, Config, OrderArgs, Preflight } from '../model.js';
+import type { Alert, BrokerOrder, Calendar, Config, OrderArgs, Preflight } from '../model.js';
 export interface Broker {
-  readonly simulation: true;
+  readonly simulation: boolean;
+  calendar?(now: number): Promise<Calendar>;
+  connect?(): Promise<unknown>;
+  positionAbsent?(args: OrderArgs): Promise<boolean>;
+  cancelUncertain?(correlation: string): Promise<boolean>;
   preflight(alert: Alert, config: Config, now: number): Promise<Preflight>;
   preview(args: OrderArgs): Promise<{ buyingPower: number; fees: number }>;
   submit(args: OrderArgs): Promise<BrokerOrder>;

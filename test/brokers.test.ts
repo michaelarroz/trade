@@ -22,12 +22,12 @@ test('Tradier normalizes accounts, checks explicit selection and uses preview=tr
       if (String(url).endsWith('/user/profile')) return Response.json({ profile: { account } });
       if (String(url).endsWith('/balances')) return Response.json({ balances: { total_cash: 10000 } });
       assert.equal(init?.method, 'POST'); assert.equal(new URLSearchParams(String(init?.body)).get('preview'), 'true');
-      return Response.json({ order: { result: true, fees: 4, margin_change: 500 } });
+      return Response.json({ order: { result: true, fees: 4, commission: 0, margin_change: 500 } });
     });
     assert.equal((await broker.connect('TEST1234')).account, '***1234');
     await assert.rejects(broker.connect('WRONG'), /NOT_AUTHORIZED/);
     assert.equal((await broker.preview(order)).validated, true); assert.ok(calls.every(u => u.startsWith('https://sandbox.tradier.com/')));
-    await assert.rejects(broker.submit(), /COMPILED_OUT/);
+    assert.equal('submit' in broker, false);
   }
 });
 test('Tradier broker errors, invalid tokens, quota exhaustion and environment mismatch fail closed', async () => {
@@ -42,7 +42,7 @@ test('Tradier broker errors, invalid tokens, quota exhaustion and environment mi
 test('tastytrade coalesces refresh, uses Bearer/User-Agent, refreshes near expiry and retries read 401 once', async () => {
   let now = 1000, refreshes = 0, denied = false;
   const b = new TastytradeConnection('sandbox', 'fixture-client', 'fixture-refresh', async (url, init) => {
-    const headers = new Headers(init?.headers); assert.equal(headers.get('User-Agent'), 'universal-trade-agent/0.1.0');
+    const headers = new Headers(init?.headers); assert.equal(headers.get('User-Agent'), 'universal-trade-agent/0.2.0');
     if (String(url).endsWith('/oauth/token')) { refreshes++; return Response.json({ access_token: `fixture-access-${refreshes}`, expires_in: 900 }); }
     assert.match(headers.get('Authorization')!, /^Bearer fixture-access-/);
     if (denied) { denied = false; return new Response(null, { status: 401 }); }
@@ -53,7 +53,7 @@ test('tastytrade coalesces refresh, uses Bearer/User-Agent, refreshes near expir
   now += 850000; await b.accounts(); assert.equal(refreshes, 2);
   denied = true; await b.accounts(); assert.equal(refreshes, 3);
   assert.equal((await b.connect('TEST1234')).connected, true);
-  await assert.rejects(b.submit(), /COMPILED_OUT/); await assert.rejects(b.replace(), /COMPILED_OUT/);
+  assert.equal('submit' in b, false); assert.equal('replace' in b, false);
 });
 test('tastytrade history walks all pages with Eastern-safe lower bound', async () => {
   const pages: number[] = [];

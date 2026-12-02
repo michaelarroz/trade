@@ -9,5 +9,5 @@ await build({ entryPoints: ['src/cli.ts'], outfile: 'dist/cli.mjs', bundle: true
 const { readFile } = await import('node:fs/promises');
 const worker = await readFile('dist/worker.mjs');
 await writeFile('dist/build-report.json', JSON.stringify({ workerBytes: worker.length, gzipBytes: gzipSync(worker).length,
-  inputs: Object.keys(result.metafile.inputs).length, liveEnabled: false }, null, 2) + '\n');
-console.log('Built simulation Worker and CLI; live execution is disabled.');
+  inputs: Object.keys(result.metafile.inputs).length, liveExecutionAvailable: true, liveEnabledByDefault: false }, null, 2) + '\n');
+console.log('Built live-capable Worker and CLI; explicit member activation is required.');

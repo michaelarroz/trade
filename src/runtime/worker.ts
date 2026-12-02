@@ -1,30 +1,31 @@
 import { Coordinator } from '../coordinator.js';
 import { DurableStore, type Tx } from '../storage.js';
-import { InfolyticsProvider } from '../providers/infolytics.js';
-import { SimulationBroker } from '../brokers/simulation.js';
+import { createEngine, type RuntimeSecrets } from './engine.js';
 import { handleRequest } from '../control.js';
 
 interface Storage {
   transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T>;
 }
 interface State { storage: Storage; blockConcurrencyWhile<T>(fn: () => Promise<T>): Promise<T>; }
-interface Env {
+interface Env extends RuntimeSecrets {
   COORDINATOR: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } };
   CONTROL_TOKEN?: string; TRADE_ALERT_API_KEY?: string; WEBHOOK_SIGNING_SECRET?: string; WEBHOOK_ID?: string;
 }
 export class CoordinatorObject {
-  private engine: Coordinator;
+  private engine!: Coordinator;
   constructor(ctx: State, private env: Env) {
     const store = new DurableStore(ctx.storage);
-    // No live calendar ships. A Worker can validate receipts and baseline real feed data,
-    // but cannot fabricate live sessions. Local fixtures drive deterministic simulation.
-    this.engine = new Coordinator(store, new InfolyticsProvider(store, env.TRADE_ALERT_API_KEY ?? ''),
-      new SimulationBroker(store), { simulationOnly: true, sessions: [] });
     void ctx.blockConcurrencyWhile(async () => {
       await store.atomic(async tx => {
         const schema = await tx.get<number>('storageSchema');
         if (schema !== undefined && schema !== 1) throw new Error('UNSUPPORTED_STORAGE_SCHEMA');
         await tx.put('storageSchema', 1);
+      });
+      this.engine = await createEngine(store, {
+        CONTROL_TOKEN: env.CONTROL_TOKEN, TRADE_ALERT_API_KEY: env.TRADE_ALERT_API_KEY,
+        WEBHOOK_SIGNING_SECRET: env.WEBHOOK_SIGNING_SECRET, WEBHOOK_ID: env.WEBHOOK_ID,
+        TRADIER_ACCESS_TOKEN: env.TRADIER_ACCESS_TOKEN, TASTYTRADE_CLIENT_SECRET: env.TASTYTRADE_CLIENT_SECRET,
+        TASTYTRADE_REFRESH_TOKEN: env.TASTYTRADE_REFRESH_TOKEN,
       });
     });
   }
@@ -32,7 +33,7 @@ export class CoordinatorObject {
     return handleRequest(request, this.engine, { controlToken: this.env.CONTROL_TOKEN ?? '',
       webhookSecret: this.env.WEBHOOK_SIGNING_SECRET ?? '', webhookId: this.env.WEBHOOK_ID ?? '' });
   }
-  async alarm(): Promise<void> { await this.engine.runDue(5); }
+  async alarm(): Promise<void> { await this.engine.runDue(1); }
 }
 export default {
   fetch(request: Request, env: Env): Promise<Response> {

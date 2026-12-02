@@ -1,5 +1,7 @@
 # Member setup
 
+For live auto-trading, follow [live-setup.md](live-setup.md). This page also documents local verification and the shared CLI.
+
 Universal Trade Agent is an independent project, not an official product of any strategy provider or broker. We are not financial advisers. You control your own agent, installation, settings and trading decisions, and use the code and instructions at your own risk. Read [the disclaimer](../DISCLAIMER.md) before proceeding. The code is provided under the [MIT License](../LICENSE).
 
 ## 1. Verify the release locally
@@ -14,7 +16,7 @@ npm run demo
 npm run cli -- setup
 ```
 
-Nothing here needs an LLM API key. The agent helps you configure deterministic software. Keep live trading disabled. Local files under `.local/`, `.env*`, `.dev.vars*`, `.wrangler/`, and generated outputs are ignored by Git.
+Nothing here needs an LLM API key. The agent helps you configure deterministic software. Keep execution disabled during initial setup; explicit activation is covered in the live guide. Local files under `.local/`, `.env*`, `.dev.vars*`, `.wrangler/`, and generated outputs are ignored by Git.
 
 ## 2. Review your strategy and draft configuration
 
@@ -37,7 +39,7 @@ Or select `tastytrade sandbox YOUR_ACCOUNT_ID`. Account IDs are not API tokens, 
 
 Edit `.local/config.json` using [config.example.json](../config.example.json) and [the versioned schema](../config.schema.json). Only `infolytics-overnight-v1` is supported. All of its policy fields are nested in `strategySettings`. For Tradier, select `{"kind":"MARKET"}`. For tastytrade, review the proposed ladder in [the strategy guide](infolytics.md). Do not apply these execution choices to future strategies automatically.
 
-The default price policy is `UNSET`; base quantities are zero, timing and risk are null. The sample simulation settings are examples only. Your future live timing, quote age, loss/fee/quantity limits and cancellation deadline remain explicit approval decisions.
+The default price policy is `UNSET`; base quantities are zero, timing and risk are null. The sample simulation settings are examples only. Your live timing, quote age, loss/fee/quantity limits and cancellation deadline remain explicit approval decisions.
 
 ```sh
 npm run cli -- preview .local/config.json
@@ -109,12 +111,12 @@ npm run cli -- export
 npm run cli -- recover
 ```
 
-Replace `CURRENT_REVISION` with the integer in `status`. Quantities affect only future unclaimed intents. Setting an index to zero does not cancel an order or close a position. `pause` prevents entries and repricing, while reconciliation and approved deadline cancellations continue. `resume` requires a baseline and signed test, and resumes **simulation only**. Neither command enables live execution or supplies the missing calendar.
+Replace `CURRENT_REVISION` with the integer in `status`. Quantities affect only future unclaimed intents. Setting an index to zero does not cancel an order or close a position. `pause` prevents entries and repricing, while reconciliation and approved deadline cancellations continue. `resume` requires a baseline and signed test, and, in LIVE mode, an existing activation grant. Resume never creates a live activation grant. LIVE calendars are fetched from the selected broker; simulation uses synthetic fixtures.
 
-Inspect an order with `working-orders`; if you explicitly want to cancel that simulated bot-owned order, use `cancel OPAQUE_INTENT_ID` from that output. A queued cancellation is not a confirmed cancellation. Inspect status afterward.
+Inspect an order with `working-orders`; if you explicitly want to cancel that bot-owned order, use `cancel OPAQUE_INTENT_ID` from that output. A queued cancellation is not a confirmed cancellation. Inspect status afterward.
 
 For an explicitly deployed receiver, set `UTA_URL` to its approved HTTPS origin. The CLI still reads your private control token locally and never accepts it in a query string.
 
 ## Readiness report
 
-The install ends with `diagnostics`, not an assertion that trading works. This release reports live execution compiled out; actual account preview, exact PM instruments/quotes, calendar and hours verification, member approvals, and cloud capacity/network validation remain blocked. The local server and Worker intentionally ship no live calendar. Filled positions have no automated exit or settlement action. Consult [validation.md](validation.md) for exact tested boundaries.
+The install ends with `status` and `diagnostics`. Live routing is available, but each member must complete [live setup](live-setup.md), review the `prepare-live` result and explicitly approve `activate-live`. New installations remain paused and inactive. The local process or hosted Worker obtains live session calendars and broker evidence when LIVE is selected. No automatic early exit is implemented. Read [validation.md](validation.md) for the distinction between development tests and real account validation.

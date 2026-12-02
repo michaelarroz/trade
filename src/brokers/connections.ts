@@ -9,6 +9,7 @@ export interface ConnectionReport { broker: string; environment: string; account
 async function json(response: Response, name: string): Promise<Record<string, unknown>> {
   if (!response.ok) throw new Blocked(`${name}_HTTP_${response.status}`,
     response.status === 429 ? retryAfter(response.headers.get('retry-after'), Date.now()) : undefined);
+  if (response.status === 204) return {};
   try {
     const data = object.parse(JSON.parse(await readBounded(response, 1024 * 1024)));
     requireThat(!data.errors && !data.error, `${name}_BROKER_ERROR`); return data;
@@ -43,10 +44,10 @@ export class TradierConnection {
   constructor(private environment: Config['environment'], private token: string, private http: Fetcher = fetch) {
     this.base = environment === 'production' ? 'https://api.tradier.com/v1' : 'https://sandbox.tradier.com/v1';
   }
-  private async request(path: string, form?: URLSearchParams) {
+  async request(path: string, form?: URLSearchParams, method = form ? 'POST' : 'GET') {
     requireThat(this.token.length > 0, 'TRADIER_SECRET_MISSING');
     let response: Response;
-    try { response = await this.http(`${this.base}${path}`, { method: form ? 'POST' : 'GET',
+    try { response = await this.http(`${this.base}${path}`, { method,
       headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/json', ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
       ...(form ? { body: form.toString() } : {}), redirect: 'error', signal: AbortSignal.timeout(10000) }); }
     catch { throw new Blocked('TRADIER_UNAVAILABLE'); }
@@ -72,19 +73,16 @@ export class TradierConnection {
     requireThat(args.broker === 'tradier' && args.environment === this.environment, 'BROKER_IDENTITY_MISMATCH');
     await this.connect(args.accountId);
     const result = await this.request(`/accounts/${encodeURIComponent(args.accountId)}/orders`, tradierForm(args));
-    const order = z.object({ order: z.object({ result: z.boolean(), cost: z.number().optional(), fees: z.number().optional(),
+    const order = z.object({ order: z.object({ result: z.boolean(), cost: z.number().optional(), fees: z.number().optional(), commission: z.number().optional(),
       margin_change: z.number().optional() }) }).parse(result).order;
     requireThat(order.result, 'TRADIER_PREVIEW_REJECTED');
-    return { validated: true, estimatedCost: order.cost ?? null, estimatedFees: order.fees ?? null,
+    return { validated: true, estimatedCost: order.cost ?? null, estimatedFees: order.fees === undefined || order.commission === undefined ? null : order.fees + order.commission,
       marginChange: order.margin_change ?? null, liveReady: false };
   }
   async workingOrders(accountId: string): Promise<unknown> {
     requireThat((await this.accounts()).includes(accountId), 'TRADIER_ACCOUNT_NOT_AUTHORIZED');
     return (await this.request(`/accounts/${encodeURIComponent(accountId)}/orders`)).orders;
   }
-  async submit(): Promise<never> { throw new Blocked('LIVE_EXECUTION_COMPILED_OUT'); }
-  async replace(): Promise<never> { throw new Blocked('LIVE_EXECUTION_COMPILED_OUT'); }
-  async cancel(): Promise<never> { throw new Blocked('LIVE_EXECUTION_COMPILED_OUT'); }
 }
 export class TastytradeConnection {
   private base: string;
@@ -101,7 +99,7 @@ export class TastytradeConnection {
       requireThat(this.clientSecret && this.refreshToken, 'TASTYTRADE_SECRETS_MISSING');
       let response: Response;
       try { response = await this.http(`${this.base}/oauth/token`, { method: 'POST',
-        headers: { 'User-Agent': 'universal-trade-agent/0.1.0', 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: { 'User-Agent': 'universal-trade-agent/0.2.0', 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ grant_type: 'refresh_token', client_secret: this.clientSecret, refresh_token: this.refreshToken }),
         redirect: 'error', signal: AbortSignal.timeout(10000) }); }
       catch { throw new Blocked('TASTYTRADE_REFRESH_UNAVAILABLE'); }
@@ -115,16 +113,16 @@ export class TastytradeConnection {
     })().finally(() => { this.refreshing = undefined; });
     return this.refreshing;
   }
-  private async request(path: string, body?: unknown, retry = true): Promise<Record<string, unknown>> {
+  async request(path: string, body?: unknown, retry = true, method = body ? 'POST' : 'GET'): Promise<Record<string, unknown>> {
     if (this.clock() >= this.expires) await this.refresh();
     const used = this.access;
     let response: Response;
-    try { response = await this.http(`${this.base}${path}`, { method: body ? 'POST' : 'GET',
-      headers: { Authorization: `Bearer ${used}`, 'User-Agent': 'universal-trade-agent/0.1.0', Accept: 'application/json',
+    try { response = await this.http(`${this.base}${path}`, { method,
+      headers: { Authorization: `Bearer ${used}`, 'User-Agent': 'universal-trade-agent/0.2.0', Accept: 'application/json',
         ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
       redirect: 'error', signal: AbortSignal.timeout(10000) }); }
     catch { throw new Blocked('TASTYTRADE_UNAVAILABLE'); }
-    if (response.status === 401 && retry && !body) {
+    if (response.status === 401 && retry && method === 'GET') {
       if (this.access === used) { this.expires = 0; await this.refresh(); }
       return this.request(path, undefined, false);
     }
@@ -149,7 +147,8 @@ export class TastytradeConnection {
     requireThat(args.broker === 'tastytrade' && args.environment === this.environment, 'BROKER_IDENTITY_MISMATCH');
     await this.connect(args.accountId);
     const data = object.parse((await this.request(`/accounts/${encodeURIComponent(args.accountId)}/orders/dry-run`, tastyBody(args))).data);
-    requireThat(!data.errors && (!Array.isArray(data.warnings) || data.warnings.length === 0), 'TASTYTRADE_PREVIEW_WARNING_OR_ERROR');
+    requireThat((data.errors === undefined || Array.isArray(data.errors) && data.errors.length === 0) &&
+      (data.warnings === undefined || Array.isArray(data.warnings) && data.warnings.length === 0), 'TASTYTRADE_PREVIEW_WARNING_OR_ERROR');
     requireThat(data['buying-power-effect'] && data['fee-calculation'], 'TASTYTRADE_PREVIEW_INCOMPLETE');
     return { validated: true, liveReady: false, buyingPowerEffect: data['buying-power-effect'], fees: data['fee-calculation'] };
   }
@@ -170,7 +169,4 @@ export class TastytradeConnection {
     }
     throw new Blocked('HISTORY_INCOMPLETE');
   }
-  async submit(): Promise<never> { throw new Blocked('LIVE_EXECUTION_COMPILED_OUT'); }
-  async replace(): Promise<never> { throw new Blocked('LIVE_EXECUTION_COMPILED_OUT'); }
-  async cancel(): Promise<never> { throw new Blocked('LIVE_EXECUTION_COMPILED_OUT'); }
 }

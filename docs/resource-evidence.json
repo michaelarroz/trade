@@ -4,10 +4,10 @@
   "feedFetches": 4,
   "tasksExecuted": 192,
   "transactions": 1197,
-  "applicationRowReads": 12017,
-  "applicationRowWrites": 812,
-  "localElapsedMs": 98,
-  "localCpuMs": 87,
+  "applicationRowReads": 12029,
+  "applicationRowWrites": 1003,
+  "localElapsedMs": 100,
+  "localCpuMs": 93,
   "finalStates": [
     "CANCELED",
     "CANCELED"

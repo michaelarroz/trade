@@ -13,11 +13,13 @@
     },
     "mode": {
       "type": "string",
-      "const": "SIMULATION"
+      "enum": [
+        "SIMULATION",
+        "LIVE"
+      ]
     },
     "liveEnabled": {
-      "type": "boolean",
-      "const": false
+      "type": "boolean"
     },
     "strategy": {
       "type": "string",

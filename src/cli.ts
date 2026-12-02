@@ -3,13 +3,13 @@ import { mkdir, readFile, writeFile, chmod, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { z } from 'zod';
-import { configSchema, defaultConfig, safeError, requireThat, type Calendar, masked } from './model.js';
+import { configSchema, defaultConfig, safeError, requireThat, masked } from './model.js';
 import { commandSchema, handleRequest, readiness } from './control.js';
 import { LocalStore } from './runtime/local-store.js';
-import { Coordinator } from './coordinator.js';
-import { InfolyticsProvider, readBounded } from './providers/infolytics.js';
-import { SimulationBroker } from './brokers/simulation.js';
+import { readBounded } from './providers/infolytics.js';
+import { createEngine } from './runtime/engine.js';
 import { TradierConnection, TastytradeConnection } from './brokers/connections.js';
 import { strategyRegistry } from './strategies/registry.js';
 
@@ -55,7 +55,7 @@ async function controlRequest(payload: unknown, secret: Record<string, string>) 
   requireThat(secret.CONTROL_TOKEN, 'RUN_SETUP_FIRST');
   const response = await fetch(new URL('/control', url), { method: 'POST', redirect: 'error',
     headers: { Authorization: `Bearer ${secret.CONTROL_TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(15000) });
-  const data: unknown = JSON.parse(await readBounded(response, 2 * 1024 * 1024));
+  const data: unknown = JSON.parse(await readBounded(response, 8 * 1024 * 1024));
   if (!response.ok) { out(data); process.exitCode = 1; return null; }
   return data;
 }
@@ -94,11 +94,11 @@ async function main() {
   const [cmd = 'help', ...args] = process.argv.slice(2).filter(v => v !== '--json');
   if (cmd === 'help') {
     out({ name: 'Universal Trade Agent', mode: 'SIMULATION', commands: [
-      'setup', 'secret NAME', 'serve', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'select-strategy infolytics-overnight-v1',
+      'setup', 'secret NAME', 'serve', 'select-mode live|simulation', 'deployment-plan WORKER_NAME', 'upload-secrets --confirm', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'select-strategy infolytics-overnight-v1',
       'select-broker tradier|tastytrade sandbox|production ACCOUNT_ID', 'connections',
       'preview CONFIG.json', 'configure CONFIG.json', 'quantities SPX RUT REVISION', 'pause', 'resume',
-      'baseline', 'recover', 'status', 'latest-alerts', 'working-orders', 'fills', 'diagnostics', 'export',
-      'cancel OPAQUE_INTENT_ID', 'webhook status|register URL [--replace-existing]|verify|test|delete --confirm',
+      'prepare-live', 'activate-live PROPOSAL_ID --confirm-live', 'deactivate-live', 'baseline', 'recover', 'status', 'latest-alerts', 'working-orders', 'fills', 'diagnostics', 'export',
+      'cancel OPAQUE_INTENT_ID', 'backup FILE', 'restore FILE --confirm', 'webhook status|register URL [--replace-existing]|verify|test|delete --confirm',
       'upgrade', 'uninstall'], output: 'JSON is always secret-free; --json is accepted.', readiness: readiness() }); return;
   }
   if (cmd === 'setup') {
@@ -116,7 +116,36 @@ async function main() {
     const strategy = z.enum(Object.keys(strategyRegistry) as [keyof typeof strategyRegistry]).parse(selected);
     out(strategyRegistry[strategy].setup); return;
   }
+  if (cmd === 'deployment-plan') {
+    const name = z.string().regex(/^[a-z][a-z0-9-]{2,50}$/).parse(args[0]);
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    const path = resolve(dir, 'worker.json');
+    await writeFile(path, JSON.stringify({ name, main: '../src/runtime/worker.ts', compatibility_date: '2026-07-01', workers_dev: true,
+      durable_objects: { bindings: [{ name: 'COORDINATOR', class_name: 'CoordinatorObject' }] },
+      migrations: [{ tag: 'v1', new_sqlite_classes: ['CoordinatorObject'] }], observability: { enabled: false },
+    }, null, 2), { mode: 0o600, flag: 'wx' });
+    out({ prepared: true, deployed: false, configuration: path,
+      review: 'Personal HTTPS Worker, one persistent SQLite Durable Object, no frontend. Review current Cloudflare plan and quotas before approving deployment.',
+      dryRun: 'npx wrangler deploy --config .local/worker.json --dry-run',
+      deployAfterApproval: 'npx wrangler deploy --config .local/worker.json',
+      instructions: 'docs/deployment.md' }); return;
+  }
   const secret = await secrets();
+  if (cmd === 'upload-secrets') {
+    requireThat(args.length === 1 && args[0] === '--confirm', 'HOSTED_SECRET_UPLOAD_REQUIRES_CONFIRMATION');
+    const config = configSchema.parse(await readJson(resolve(dir, 'config.json')));
+    const worker = z.object({ name: z.string().regex(/^[a-z][a-z0-9-]{2,50}$/) }).parse(await readJson(resolve(dir, 'worker.json')));
+    const names = ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', ...(config.broker === 'tradier' ? ['TRADIER_ACCESS_TOKEN'] : ['TASTYTRADE_CLIENT_SECRET', 'TASTYTRADE_REFRESH_TOKEN'])];
+    requireThat(names.every(name => secret[name]), 'REQUIRED_HOSTED_SECRETS_MISSING');
+    for (const optional of ['WEBHOOK_SIGNING_SECRET', 'WEBHOOK_ID']) if (secret[optional]) names.push(optional);
+    const values = Object.fromEntries(names.map(name => [name, secret[name]]));
+    const child = spawn(process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), 'secret', 'bulk', '--config', resolve(dir, 'worker.json')],
+      { stdio: ['pipe', 'ignore', 'ignore'] });
+    const finished = new Promise<number | null>((resolve, reject) => { child.once('error', reject); child.once('close', resolve); });
+    child.stdin.on('error', () => undefined); child.stdin.end(JSON.stringify(values));
+    requireThat(await finished === 0, 'HOSTED_SECRET_UPLOAD_FAILED');
+    out({ uploaded: names, worker: worker.name, values: '[REDACTED]', next: 'Verify and test your webhook, baseline current alerts, then follow docs/live-setup.md.' }); return;
+  }
   if (cmd === 'secret') {
     const name = z.enum(secretNames).parse(args[0]); const value = await hiddenInput(); requireThat(value, 'EMPTY_SECRET');
     await saveSecrets({ ...secret, [name]: value }); out({ stored: name, value: '[REDACTED]' }); return;
@@ -124,12 +153,11 @@ async function main() {
   if (cmd === 'serve') {
     requireThat(secret.CONTROL_TOKEN && secret.CONTROL_TOKEN.length >= 32, 'RUN_SETUP_FIRST');
     const store = new LocalStore(resolve(dir, 'state.sqlite'));
-    const calendar: Calendar = { simulationOnly: true, sessions: [] };
-    const engine = new Coordinator(store, new InfolyticsProvider(store, secret.TRADE_ALERT_API_KEY ?? ''), new SimulationBroker(store), calendar);
+    const engine = await createEngine(store, secret);
     const server = createServer(async (req, res) => {
       try {
         let size = 0; const chunks: Buffer[] = [];
-        for await (const chunk of req) { size += chunk.length; requireThat(size <= 32768, 'BODY_TOO_LARGE'); chunks.push(Buffer.from(chunk)); }
+        for await (const chunk of req) { size += chunk.length; requireThat(size <= 8 * 1024 * 1024, 'BODY_TOO_LARGE'); chunks.push(Buffer.from(chunk)); }
         const request = new Request(`http://127.0.0.1:8787${req.url}`, { method: req.method,
           headers: req.headers as Record<string, string>, ...(['GET', 'HEAD'].includes(req.method ?? '') ? {} : { body: Buffer.concat(chunks) }) });
         const response = await handleRequest(request, engine, { controlToken: secret.CONTROL_TOKEN!,
@@ -138,7 +166,7 @@ async function main() {
       } catch { res.writeHead(400); res.end('{"error":"INVALID_REQUEST"}'); }
     });
     const timer = setInterval(() => { void engine.runDue().catch(() => undefined); }, 1000);
-    server.listen(8787, '127.0.0.1', () => out({ listening: 'http://127.0.0.1:8787', simulation: true, note: 'Local recovery requires this process to remain running.' }));
+    server.listen(8787, '127.0.0.1', () => out({ listening: 'http://127.0.0.1:8787', note: 'Use status to check mode and activation. Local recovery requires this process to remain running.' }));
     process.once('SIGINT', () => { clearInterval(timer); server.close(); }); return;
   }
   if (cmd === 'webhook') { await webhook(args[0] ?? 'status', args.slice(1), secret); return; }
@@ -150,15 +178,32 @@ async function main() {
       : new TastytradeConnection(config.environment, secret.TASTYTRADE_CLIENT_SECRET ?? '', secret.TASTYTRADE_REFRESH_TOKEN ?? '');
     out(await connection.connect(config.accountId)); return;
   }
-  if (cmd === 'select-broker' || cmd === 'select-strategy') {
+  if (cmd === 'select-broker' || cmd === 'select-strategy' || cmd === 'select-mode') {
     const config = configSchema.parse(await readJson(resolve(dir, 'config.json')));
-    const next = configSchema.parse(cmd === 'select-strategy' ? { ...config, strategy: args[0] } :
+    if (cmd === 'select-mode') z.enum(['live', 'simulation']).parse(args[0]);
+    const next = configSchema.parse(cmd === 'select-mode' ? { ...config, mode: args[0] === 'live' ? 'LIVE' : 'SIMULATION',
+      environment: args[0] === 'live' ? 'production' : 'sandbox', paused: true, liveEnabled: false } : cmd === 'select-strategy' ? { ...config, strategy: args[0] } :
       { ...config, broker: args[0], environment: args[1], accountId: args[2], strategySettings: { ...config.strategySettings, pricing: { kind: 'UNSET' } }, paused: true });
     await writeFile(resolve(dir, 'config.json'), JSON.stringify(next, null, 2), { mode: 0o600 });
     out({ savedDraft: true, broker: next.broker, environment: next.environment, accountId: masked(next.accountId),
       next: 'Review .local/config.json, then preview and configure it against the running instance.' }); return;
   }
   let payload: unknown = { command: cmd };
+  if (cmd === 'backup') {
+    requireThat(args.length === 1, 'BACKUP_FILE_REQUIRED');
+    const archive = await controlRequest({ command: 'backup' }, secret); if (archive === null) return;
+    const path = resolve(args[0]!);
+    await writeFile(path, JSON.stringify(archive), { mode: 0o600, flag: 'wx' });
+    out({ saved: path, encrypted: true, note: 'Keep this private and preserve your CONTROL_TOKEN separately. It is required for restore.' }); return;
+  }
+  if (cmd === 'restore') {
+    requireThat(args.length === 2 && args[1] === '--confirm', 'RESTORE_CONFIRMATION_REQUIRED');
+    payload = { command: 'restore', archive: await readJson(resolve(args[0]!)), confirm: 'RESTORE INTO EMPTY INSTALLATION' };
+  }
+  if (cmd === 'activate-live') {
+    requireThat(args.length === 2 && args[1] === '--confirm-live', 'EXPLICIT_LIVE_CONFIRMATION_REQUIRED');
+    payload = { command: cmd, proposalId: args[0], confirmation: 'ENABLE LIVE TRADING' };
+  }
   if (cmd === 'configure' || cmd === 'preview') {
     const config = configSchema.parse(await readJson(resolve(args[0] ?? '.local/config.json')));
     payload = { command: cmd, config, expectedRevision: config.revision };

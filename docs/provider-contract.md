@@ -91,4 +91,4 @@ Delivery is at least once, not exactly once. Provider delivery jobs expire after
 
 After setup, baseline existing source IDs and expiration guards. After an outage, `recover` queues one authorized latest-state fetch plus saved-order reconciliation. Never enter stale data or catch up on expiration day. No permanent feed polling runs. Missing counterpart retries are bounded and respect the entry cutoff.
 
-Before any future live activation, prove a signed provider test, an authorized current API request, denied-access behavior and invalid/replayed signature behavior. Local cryptographic tests are not proof that a real provider can reach a hosted callback.
+Before live activation, prove a signed provider test, an authorized current API request, denied-access behavior and invalid/replayed signature behavior. Local cryptographic tests are not proof that a real provider can reach a hosted callback.

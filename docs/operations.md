@@ -1,16 +1,16 @@
 # Operations, recovery and troubleshooting
 
-Start with `status`, `diagnostics`, `working-orders` and `fills`. Every fill in this release is marked simulated. `latest-alerts` is a saved display snapshot, never current authorization for an order. `connections` checks the draft broker configuration read-only; it cannot enable trading.
+Start with `status`, `diagnostics`, `working-orders` and `fills`. Each fill explicitly identifies whether it is simulated; live reports use broker execution quantities/prices. Missing prices remain null. `latest-alerts` is a saved display snapshot, never current authorization for an order. `connections` checks the draft broker configuration read-only; it cannot enable trading.
 
 ## Pause, cancel and recover
 
 `pause` stops new submissions and repricing. It does not reverse accepted orders, cancel every order, or close positions. Already-approved deadline cancellation and reconciliation continue. A zero quantity affects future unclaimed allocations only.
 
-For a simulated order cancellation, display the order first and use its opaque intent ID with `cancel`. That queues work; confirm terminal status afterward. Only known bot-owned orders are eligible. There is no command to close filled positions or touch manual orders.
+For a bot-owned order cancellation, display the order first and use its opaque intent ID with `cancel`. That queues work; confirm terminal status afterward. Only known bot-owned orders are eligible. There is no command to close filled positions or touch manual orders.
 
 After an outage run `recover`. It queues one latest authorized snapshot fetch and saved-order reconciliation. Run the local server for local tasks to execute; a deployed Worker uses durable alarms. An existing baseline and saved guards must be preserved. Never repair recovery by deleting guards, resetting the database, changing accounts or resubmitting an unknown order.
 
-`UNKNOWN`/`SUBMITTING` means the outcome may already exist at the broker. Reconcile the complete relevant order history and live orders, all replacement IDs, actual fills and positions. Match stable client correlation, exact quantities/legs and timestamps. Immediate absence is not proof of no order. After bounded unsuccessful reads this build leaves the intent blocked for review. No CLI override can force resubmission. Resolution tooling for real brokers is future work.
+`UNKNOWN`/`SUBMITTING` means the outcome may already exist at the broker. Reconcile the complete relevant order history and live orders, all replacement IDs, actual fills and positions. Match stable client correlation, exact quantities/legs and timestamps. Immediate absence is not proof of no order. After bounded unsuccessful reads this build leaves the intent blocked for review. No CLI override can force resubmission. Known broker IDs are recovered directly. tastytrade also searches date-bounded paginated history and replacement parent IDs. Tradier’s list endpoint covers the current market session; a lost ID not found before that session ends can remain UNKNOWN and require broker-assisted review. Absence from that endpoint is never treated as proof of no execution.
 
 Dead signal work retains a reason. New authenticated notifications can cause a new current-state evaluation, but existing guards still apply. An expiration-day replay must never open an entry. A delayed counterpart may be retried within its entry window; unresolved data is not SKIP.
 
@@ -18,13 +18,15 @@ Dead signal work retains a reason. New authenticated notifications can cause a n
 
 | Code | Meaning and action |
 |---|---|
-| `LIVE_EXECUTION_COMPILED_OUT` | Expected release boundary. Do not bypass it. |
+| `LIVE_ACTIVATION_REQUIRED` | Follow prepare-live and member confirmation; never edit a grant directly. |
+| `RECONCILE_BEFORE_CONNECTION_CHANGE` | Resolve working/unknown orders and verify old live positions are absent before changing broker/account/mode. |
+| `BROKER_REGULAR_SESSION_REQUIRED` | This adapter requires regular-session Day routing and cancellation no later than cash close plus 15 minutes. |
 | `BASELINE_AND_SIGNED_TEST_REQUIRED` | Obtain authorized current feed data and a valid signed test, then baseline before resume. |
 | `FEED_HTTP_401` / `FEED_HTTP_403` | Replace your own key securely or resolve provider access. No cached trading fallback. |
 | `FEED_RATE_LIMIT` / `FEED_HTTP_429` | Wait for persisted retry time; do not create parallel polling clients. |
 | `FEED_SCHEMA_UNSUPPORTED` / `UNSUPPORTED_LEVEL` | Verify current member contract; do not infer schema or level meaning. |
 | `PAIR_UNRESOLVED` | Missing/mismatched counterpart. Inspect dates; bounded recovery will wait or stop. |
-| `NOT_CURRENT_PRIOR_DAY_SESSION` | Missing calendar or stale/wrong-day signal. Default services deliberately have no live calendar. |
+| `NOT_CURRENT_PRIOR_DAY_SESSION` | Missing calendar or stale/wrong-day signal. LIVE uses the selected broker calendar; simulation sessions are fixtures only. |
 | `ENTRY_DEADLINE` | Entry window ended. No catch-up order. |
 | `TRADE_ALREADY_CONSUMED` | Baseline or saved source/expiration guard forbids another allocation. |
 | `CONFIG_REVISION_CONFLICT` | Re-read status, compare settings, update draft revision and review before retry. |
@@ -38,7 +40,7 @@ Dead signal work retains a reason. New authenticated notifications can cause a n
 
 Use `upgrade` for current storage/configuration versions. It is guidance, not an automatic download or deployment. Before updating, pause, reconcile pending work and export a redacted status report. Make a complete private durable-state backup; the redacted export is not restorable state. For local SQLite, stop the service and back up the entire `.local` directory securely, including WAL files if present, retaining permissions. It contains secrets and must not enter Git or chat.
 
-Keep the existing Durable Object namespace and object name. Do not recreate them under a new deployment name to bypass history. The current storage schema is version 1 and unsupported Worker storage versions fail closed. Future migrations must preserve source/expiration guards, baselines, intents, replacement chains and tasks, and be tested against a backup before rollout. A migration is not permission to replay alerts. No cloud restore/import tool is supplied in v0.1; hosted live use remains blocked until recovery is proven.
+Keep the existing Durable Object namespace and object name. Do not recreate them under a new deployment name to bypass history. The current storage schema is version 1 and unsupported Worker storage versions fail closed. Future migrations must preserve source/expiration guards, baselines, intents, replacement chains and tasks, and be tested against a backup before rollout. A migration is not permission to replay alerts. Use the encrypted backup/restore commands below. Prove an actual hosted restore drill for your deployment before relying on unattended operation.
 
 Pin a reviewed Git revision, run `npm ci`, `npm run validate`, `npm run test:runtime`, and `npm run deploy:check`. Review changed dependencies and config schema. Deployment and paid plans require separate member instruction. Resume only after the readiness report remains accurate.
 
@@ -51,3 +53,11 @@ npm run cli -- webhook delete --confirm
 ```
 
 Export and retain the private complete database/guards for possible reinstalls. Stop local services or remove your own hosted deployment only after needed reconciliation/cancellation has completed. Revoke unused broker/API grants in the issuing service and remove local/hosted secrets. Never delete state while an order outcome is uncertain. Reinstallation requires retained guards and a fresh baseline, not a replay of old alerts.
+
+## Encrypted full-state backups
+
+`npm run cli -- backup .local/state-backup.json` writes a mode-0600 encrypted archive and never prints its contents. It includes immutable intents, dispatch IDs, source/expiration guards and pending deadlines. The control token encrypts it; preserve that token separately, along with your original provider/broker credentials. OAuth refresh rotations and live grants are not exported. If the original tastytrade refresh token has been superseded, obtain a fresh authorized grant before restoring broker access; an old token in a backup may no longer work. The current online backup cap is 2 MiB of plaintext ledger; larger installations require an offline/platform backup procedure.
+
+For a disaster restore, first stop the old installation so two receivers cannot operate simultaneously. Set up an empty replacement with the same control token and your own valid credentials. After explicit approval, run `npm run cli -- restore .local/state-backup.json --confirm`. It refuses to overwrite any existing ledger. Restore pauses/deactivates new execution, retains guards and restores pending tasks, including previously approved deadline cancellations. Verify the callback/test, baseline current alerts, inspect all existing orders and run recover before preparing a new live activation. A signature/key mismatch or missing guard blocks restoration. Keep the old archive intact.
+
+`deactivate-live` revokes the grant and pauses entries/repricing. Reconciliation and cancellation of already-owned orders continue. Changing quantity settings also deactivates LIVE mode. Backup after meaningful configuration or execution changes, and validate retention/restore within your hosting account.

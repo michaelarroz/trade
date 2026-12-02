@@ -1,6 +1,6 @@
 # Validation and release boundaries
 
-Validation date: December 1, 2026. Release: `0.1.0`, simulation only. No real API keys, customer data, authenticated broker calls, production order previews, real orders, webhook registration changes, or cloud deployments were used for this build. Public official documentation was reviewed; fake credentials exist only in labeled tests.
+Validation date: December 1, 2026. Release: `0.2.0`, live-capable with member activation; development tests remain simulation/mocked HTTP only. Automated tests use fixture credentials only. The owner separately authorized GET-only checks with their own Tradier key; the key is stored in ignored private local storage and is never included in the repository. No production order previews, real orders, webhook registration changes, or cloud deployments were performed. Public official documentation and an owner-authorized working execution reference were reviewed; fake credentials exist only in labeled tests.
 
 ## Executed checks
 
@@ -8,14 +8,15 @@ Validation date: December 1, 2026. Release: `0.1.0`, simulation only. No real AP
 |---|---|
 | Strict TypeScript | Passed |
 | Source hygiene | Passed |
-| Deterministic tests | 52 passed |
+| Deterministic tests | 67 passed, including live adapters against mocked HTTP |
 | Local integration tests | 2 passed: workerd/SQLite and real CLI/server |
 | Worker + CLI bundle | Passed |
 | Wrangler deployment dry run | Passed; no upload/deployment |
 | Secret/private-path scan | Passed |
 | npm dependency audit | Zero known vulnerabilities at build time after patched dependency overrides |
 | Signed end-to-end simulation demo | Passed; 8/8 bases allocated 4/4; duplicate after restart acknowledged; unauthorized control returned 401 |
-| Resource scenario | Fresh SQLite: 100 notifications, 192 tasks, 4 feed fetches, approximately 12,017 application row reads and 812 writes; both orders canceled at deadline |
+| Resource scenario | Fresh SQLite: 100 notifications, 192 tasks, 4 feed fetches, approximately 12,029 application row reads and 1,003 writes; both orders canceled at deadline |
+| Authorized Tradier GET-only checks | Account access, balance fields, empty positions/orders, calendar, SPXW/RUTW listed contracts and recent quote fields passed; no trading mutations |
 
 Commands to reproduce:
 
@@ -45,17 +46,21 @@ The resource numbers describe an application-level model, not measured Cloudflar
 - tastytrade concurrent/expiring token refresh, one read retry after 401, Bearer/User-Agent headers, personal account connection and paginated date-bounded history.
 - SQLite task rollback, independent deadlines and actual workerd transactions, receipt/alarm persistence and restart deduplication.
 
-## Not proven and not enabled
+## Live implementation and remaining external validation
 
-This is a buildable simulation foundation, **not live-trading readiness certification**. These remaining tasks must be completed and documented for a later live release:
+The real routing paths are implemented and selected by LIVE configuration. Member activation, immutable dispatch gating, real calendar/chain/quote normalization, market submission, native PUT replacement, cancellation, encrypted refresh rotation, and encrypted ledger backup/restore are available. New installations remain paused with live execution disabled until activation.
 
-1. Real selected-account permissions, balances/positions/orders normalization, exact broker-listed PM instruments, quote entitlement/freshness and current tick/hours support. No fabricated symbol or cash-close assumption is acceptable.
-2. Actual Tradier multileg preview and tastytrade dry-run schema/fees/margin validation using the member's explicitly authorized credentials. Documentation and mocks do not prove account eligibility or sandbox availability for SPXW/RUTW.
-3. Live mutation adapters, broker-specific pending status/late-fill normalization and native replacement/cancel confirmation, full historical search across session boundaries, durable OAuth refresh storage/rotation and account-specific retry behavior. Mutations are compiled out. No broker sandbox order was sent either.
-4. Approved market calendar coverage, precise entry/cancellation windows, supported provider level range and each member's pricing/quantity/risk choices. Services ship an empty calendar; synthetic fixture sessions are not a production calendar.
-5. A signed **real provider** test delivery and authorized baseline fetch. Current cryptographic tests are local. No membership or callback was changed.
-6. Cloud deployment, ingress limits, actual quota/CPU/latency observation, broker/provider egress compatibility, operational monitoring and complete cloud backup/restore/migration drills. Dry-run and local workerd success cannot establish these.
-7. Position/settlement lifecycle tracking with broker evidence. No automatic exits are specified or implemented. Filled simulation reserves stay conservative until that capability exists.
+The development tests cover authenticated activation and stale proposals, real wire formats, unknown POST/PUT results, restart without resubmission, replacement parent IDs, SPX/RUT floors, partial fills, cancellation while paused, delayed terminal evidence, missing fill prices, credential changes, calendar/DST/early-close normalization, encrypted restore with preserved guards, and post-expiration position absence checks. All broker/provider traffic in those tests is intercepted by deterministic fixtures.
+
+These installation-specific checks still require the member's own authorized environment:
+
+1. Valid provider access, actual signed callback delivery and an authorized baseline fetch. No Infolytics member API key was used during development.
+2. Actual broker permissions, listed PM contracts, real-time quote entitlement, preview fees/margin and acceptance of the intended session. Mocks do not prove these; prepare-live checks them against the selected account. No real broker order or sandbox order was sent in this build.
+3. Actual hosted deployment, network reachability, alarms, operational monitoring, resource/CPU/subrequest limits and a stopped-instance restore drill. Local workerd and deployment dry runs do not prove cloud reliability.
+4. The member's reviewed quantities, timing, pricing, risk and explicit live activation. The software cannot select those trading decisions for them.
+
+There is no automatic early exit or settlement-cash/P&L calculation. After expiration, two broker position-absence reads release a filled reserve; the code never assumes settlement from the clock alone. Tradier's current-session list cannot prove a missing prior-day submission never happened. Such uncertain orders remain blocked for broker-assisted review, never automatically retried. tastytrade partial fills stop repricing; there is no cancel-and-new fallback.
+
 The owner selected the MIT License. Repository publication and CI results are separate from broker/cloud deployment readiness.
 
 The market simulation's full-wing reserve is an estimate, not a guaranteed market execution loss cap. Unknown market fill prices remain unknown. Tests assert behavior under supplied synthetic evidence, not real profitability, availability or absence of all failure modes.

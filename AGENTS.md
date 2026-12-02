@@ -1,10 +1,10 @@
 # Agent operating instructions
 
-This is Universal Trade Agent, an independent simulation-first framework controlled through an authenticated CLI. Read README.md and DISCLAIMER.md first. Explain independence, no financial advice, and the user's responsibility for their own deployment and agent changes during setup.
+This is Universal Trade Agent, an independent live-capable framework controlled through an authenticated CLI. Read README.md and DISCLAIMER.md first. Explain independence, no financial advice, and the user's responsibility for their own deployment and agent changes during setup.
 
 ## Boundaries
 
-- Keep `mode=SIMULATION`, `liveEnabled=false`. Real broker mutations are deliberately unavailable. Do not remove this guard to make a test pass.
+- Build live execution as explicitly requested by the owner. Development tests use simulation or mocked HTTP only; do not send real orders while building. New installations remain paused with live execution disabled until the member reviews and explicitly activates their own configuration. Never bypass activation or preflight checks to make a test pass.
 - Work only in this repository. Other apps, provider infrastructure, chats and private owner files are not member dependencies.
 - Infolytics is the only current strategy. Its settings and execution rules are strategy-specific: Tradier MARKET only; tastytrade LADDER only. Future strategies require their own approved, tested policies. Do not add placeholder strategies.
 - Defaults: paused, zero SPX/RUT quantities, no account, unconfigured pricing/timing/risk. Do not choose live settings for a member.

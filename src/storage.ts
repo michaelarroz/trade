@@ -1,4 +1,4 @@
-export interface Task { id: string; kind: 'signal' | 'submit' | 'reconcile' | 'cancel' | 'reprice';
+export interface Task { id: string; kind: 'signal' | 'submit' | 'reconcile' | 'cancel' | 'reprice' | 'position';
   at: number; created: number; attempts: number; intentId?: string; }
 export interface Tx {
   get<T>(key: string): Promise<T | undefined>;

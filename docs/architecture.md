@@ -6,7 +6,7 @@ The CLI helps an agent operate deterministic code. No frontend or online LLM inf
 |---|---|---|
 | Provider | `src/providers/infolytics.ts` | Authorized snapshots, durable rate reservation, raw-body signature verification |
 | Strategy | `src/strategies/registry.ts`, `infolytics.ts`, `infolytics-settings.ts` | Selection, pair eligibility, sizing, timing, pricing and risk policy |
-| Broker | `src/brokers/` | Read-only/preview connections and separately labeled simulated execution |
+| Broker | `src/brokers/` | Read-only transport, live adapters with durable dispatch gates, and separately labeled simulation |
 | Coordinator | `src/coordinator.ts` | Frozen plans, claims, state, task queue, reconciliation and replacement lineage |
 | Storage | `src/storage.ts`, `src/runtime/local-store.ts` | Atomic persistence and earliest-task alarm scheduling |
 | Control | `src/control.ts`, `src/cli.ts` | Narrow authenticated commands, configuration revisions and redacted output |
@@ -41,3 +41,11 @@ The runtime test uses workerd and persisted SQLite to check concurrent configura
 `POST /control` requires a private random Bearer control token; unknown commands/fields are rejected. There is no arbitrary URL, SQL, shell, position-close or general order endpoint. Webhooks require their own HMAC signing secret and cannot call control operations. Errors use fixed diagnostic codes; raw responses, tokens and credentials are not logged. Output masks account IDs and substitutes opaque intent identifiers.
 
 Export is an inspection artifact, not a full restore archive: it intentionally omits internal source/expiration guards and secrets. Preserve the complete durable database for recovery. Receipt pruning never deletes trade guards. Production log/export retention, backup/restore tooling and workload measurements must be validated before any live release.
+
+## Live routing and activation
+
+`runtime/engine.ts` creates a broker for each intent’s frozen mode/account. Live reads and mutations use `brokers/live.ts`; transport helpers alone are not an order-control API. `prepare-live` checks current provider, calendar, instrument, quote and account preview evidence and issues a short-lived proposal bound to the configuration revision/hash. `activate-live` requires the exact proposal and explicit confirmation. New submissions/replacements additionally require a matching persisted intent and activation grant at the transport boundary. An immutable dispatch marker precedes every money-moving POST/PUT, and is never reused.
+
+Native tastytrade replacements preserve the broker’s original external identifier and use parent/replacement IDs for recovery. Internal mutation correlations remain unique. A partial fill stops live repricing. Terminal results require stable repeated reads before their state releases working-order reserves. Known bot-owned cancellations remain possible after pause/deactivation or a failed status read. Unknown POST results never authorize resubmission.
+
+LIVE configuration changes revoke grants. Broker/account/mode switches are refused while unresolved orders or unclosed live positions remain. Runtime credential changes revoke activation and baseline/test proofs. OAuth refresh rotation is encrypted with AES-GCM before persistence; control-token changes require supplying valid original credentials again.

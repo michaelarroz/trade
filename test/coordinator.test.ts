@@ -85,6 +85,10 @@ test('concurrent workers and broker switching cannot replay opening allocations'
   await Promise.all([h.engine.runDue(), second.runDue()]);
   h.advance(); await Promise.all([h.engine.runDue(), second.runDue()]);
   h.advance(); await h.engine.runDue();
+  const beforeSwitch = await h.engine.config();
+  await assert.rejects(h.engine.configure({ ...beforeSwitch, accountId: 'ANOTHER' }, beforeSwitch.revision), /RECONCILE_BEFORE_CONNECTION_CHANGE/);
+  for (const i of (await h.engine.snapshot()).intents) await h.engine.cancelOwned(i.id);
+  await h.engine.runDue(30);
   const c = await h.engine.config(); await h.engine.configure({ ...c, accountId: 'ANOTHER', broker: 'tastytrade', strategySettings: { ...c.strategySettings,
     pricing: { kind: 'LADDER', start: 1.95, decrement: 0.05, intervalSeconds: 5, floors: { SPX: 1.4, RUT: 1.35 } } } }, c.revision);
   const s = snapshot(); s.data.forEach(r => { r.alert!.eventId += '-new'; }); h.setSnapshot(s);

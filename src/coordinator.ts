@@ -4,38 +4,120 @@ import { type Store, type Task, type Tx, key, schedule } from './storage.js';
 import { type Provider, type Webhook, digest } from './providers/infolytics.js';
 import type { Broker } from './brokers/types.js';
 import { strategyRegistry } from './strategies/registry.js';
+import { configurationHash } from './brokers/live.js';
 
 export interface Intent {
   id: string; state: 'CLAIMED' | 'SUBMITTING' | 'UNKNOWN' | 'BLOCKED' | BrokerOrder['status'];
   alert: Alert; config: Config; order: OrderArgs; hash: string; created: number;
   deadline: number; entryDeadline: number; reservation: number; loss: number; fees: number; tick: number;
   orders: BrokerOrder[]; pendingCorrelation?: string; nextCredit?: number; reason?: string;
-  lastMutationAt?: number; reconciliations: number;
+  lastMutationAt?: number; reconciliations: number; closedAt?: number;
+  terminalSignature?: string; terminalObservedAt?: number;
 }
 export interface Receipt { body: Webhook; hash: string; received: number; status: 'PENDING' | 'DONE' | 'DEAD'; reason?: string; }
 const namespace = strategyRegistry['infolytics-overnight-v1'].namespace;
 const terminal = new Set(['FILLED', 'CANCELED', 'REJECTED', 'EXPIRED', 'BLOCKED']);
 function guard(a: Alert): string { return key('guard', namespace, a.symbol, a.expirationDate); }
 function source(a: Alert): string { return key('source', namespace, a.sourceTradeId); }
+async function baselineAlert(tx: Tx, alert: Alert): Promise<void> {
+  for (const identity of [guard(alert), source(alert)]) if (!await tx.get(identity)) await tx.put(identity, 'BASELINE');
+}
 function task(kind: Task['kind'], at: number, intentId?: string): Task {
   return { id: intentId ? `${kind}:${intentId}` : 'signal', kind, at, created: at, attempts: 0, ...(intentId ? { intentId } : {}) };
 }
 export class Coordinator {
   private running = false;
-  constructor(readonly store: Store, private provider: Provider, private broker: Broker,
+  constructor(readonly store: Store, private provider: Provider, private broker: Broker | ((config: Config) => Broker),
     private calendar: Calendar, private clock: () => number = Date.now) {
-    requireThat(broker.simulation === true, 'LIVE_EXECUTION_COMPILED_OUT');
+
+  }
+  private brokerFor(config: Config): Broker {
+    const broker = typeof this.broker === 'function' ? this.broker(config) : this.broker;
+    requireThat(broker.simulation === (config.mode === 'SIMULATION'), 'BROKER_MODE_MISMATCH');
+    return broker;
+  }
+  private async refreshCalendar(config: Config): Promise<void> {
+    if (config.mode === 'LIVE') {
+      const broker = this.brokerFor(config); requireThat(broker.calendar, 'LIVE_CALENDAR_UNAVAILABLE');
+      this.calendar = await broker.calendar(this.clock());
+      requireThat(!this.calendar.simulationOnly, 'LIVE_CALENDAR_UNAVAILABLE');
+    }
   }
   async config(): Promise<Config> { return this.store.atomic(async tx => configSchema.parse(await tx.get('config') ?? defaultConfig)); }
   async checkProvider() {
     requireThat(this.provider.checkConnection, 'PROVIDER_CHECK_UNAVAILABLE');
     return this.provider.checkConnection(this.clock());
   }
+  async prepareLive() {
+    const config = await this.config();
+    requireThat(config.mode === 'LIVE' && config.paused && !config.liveEnabled && config.accountId &&
+      config.strategySettings.risk && config.strategySettings.timing && config.strategySettings.pricing.kind !== 'UNSET' &&
+      Object.values(config.strategySettings.quantities).some(q => q > 0), 'COMPLETE_PAUSED_LIVE_CONFIGURATION_REQUIRED');
+    await this.store.atomic(async tx => {
+      requireThat(await tx.get('baseline') && await tx.get('webhookTest'), 'BASELINE_AND_SIGNED_TEST_REQUIRED');
+      requireThat(!(await tx.list({ prefix: 'dead:' })).size, 'DEAD_LETTERS_REQUIRE_REVIEW');
+    });
+    await this.refreshCalendar(config);
+    const snapshot = await this.provider.fetchSnapshot(this.clock());
+    const policy = strategyRegistry[config.strategy];
+    const pair = policy.pair(snapshot, config, this.calendar, this.clock());
+    const broker = this.brokerFor(config);
+    const checks = [];
+    for (const index of indices) {
+      const quantity = config.strategySettings.quantities[index]; if (!quantity) continue;
+      const evidence = await broker.preflight(pair.alerts[index], config, this.clock());
+      const built = policy.construct(pair.alerts[index], quantity, config, evidence, this.clock(), 'activation-preview-only');
+      const preview = await broker.preview(built.order);
+      requireThat(preview.fees <= config.strategySettings.risk.maxFees &&
+        preview.buyingPower + preview.fees + config.strategySettings.risk.buyingPowerReserve <= evidence.buyingPower, 'ACTIVATION_PREFLIGHT_LIMIT');
+      checks.push({ index, quantity, preview });
+    }
+    const proposalId = crypto.randomUUID(), expiresAt = this.clock() + 600000;
+    const hash = await configurationHash(config);
+    await this.store.atomic(async tx => {
+      const current = configSchema.parse(await tx.get('config'));
+      requireThat(current.revision === config.revision && current.paused, 'CONFIG_CHANGED_DURING_PLAN');
+      await tx.put('liveProposal', { proposalId, expiresAt, hash, revision: config.revision });
+    });
+    return { proposalId, expiresAt: new Date(expiresAt).toISOString(), configurationRevision: config.revision, checks,
+      effect: 'Approval enables real automatic entry, repricing and deadline cancellation for this exact configuration. Existing baseline alerts remain consumed.',
+      confirmation: 'ENABLE LIVE TRADING', ordersPlaced: 0 };
+  }
+  async activateLive(proposalId: string, confirmation: string) {
+    requireThat(confirmation === 'ENABLE LIVE TRADING', 'LIVE_CONFIRMATION_REQUIRED');
+    return this.store.atomic(async tx => {
+      const config = configSchema.parse(await tx.get('config'));
+      const proposal = await tx.get<{ proposalId: string; expiresAt: number; hash: string; revision: number }>('liveProposal');
+      requireThat(proposal && proposal.proposalId === proposalId && proposal.expiresAt > this.clock() &&
+        proposal.revision === config.revision && proposal.hash === await configurationHash(config) && config.paused &&
+        config.mode === 'LIVE' && !config.liveEnabled, 'LIVE_PROPOSAL_EXPIRED_OR_CHANGED');
+      requireThat(await tx.get('baseline') && await tx.get('webhookTest'), 'BASELINE_AND_SIGNED_TEST_REQUIRED');
+      await tx.put('liveGrant', proposal.hash); await tx.delete('liveProposal');
+      const next = { ...config, revision: config.revision + 1, liveEnabled: true, paused: false };
+      await tx.put('config', next); await tx.put('liveApproval', { at: this.clock(), hash: proposal.hash, revision: next.revision });
+      return next;
+    });
+  }
+  async deactivateLive() {
+    return this.store.atomic(async tx => {
+      const config = configSchema.parse(await tx.get('config'));
+      await tx.delete('liveGrant'); await tx.delete('liveProposal');
+      const next = { ...config, revision: config.revision + 1, paused: true, liveEnabled: false };
+      await tx.put('config', next); return next;
+    });
+  }
   async configure(value: unknown, expectedRevision: number): Promise<Config> {
     const requested = configSchema.parse(value);
+    requireThat(!requested.liveEnabled, 'USE_EXPLICIT_LIVE_ACTIVATION');
+    if (requested.mode === 'LIVE') requireThat(requested.paused, 'CONFIGURE_LIVE_WHILE_PAUSED');
     return this.store.atomic(async tx => {
       const current = configSchema.parse(await tx.get('config') ?? defaultConfig);
       requireThat(current.revision === expectedRevision, 'CONFIG_REVISION_CONFLICT');
+      const intents = [...(await tx.list<Intent>({ prefix: 'intent:' })).values()];
+      const connectionChanged = ['mode', 'broker', 'environment', 'accountId'].some(k => current[k as keyof Config] !== requested[k as keyof Config]);
+      if (connectionChanged) requireThat(!intents.some(i => !terminal.has(i.state) ||
+        i.config.mode === 'LIVE' && i.orders.some(o => o.filled > 0) && !i.closedAt), 'RECONCILE_BEFORE_CONNECTION_CHANGE');
+      await tx.delete('liveGrant'); await tx.delete('liveProposal');
       if (!requested.paused) requireThat(await tx.get('baseline') && await tx.get('webhookTest'), 'BASELINE_AND_SIGNED_TEST_REQUIRED');
       const next = { ...requested, revision: current.revision + 1 };
       await tx.put('config', next); return next;
@@ -44,7 +126,10 @@ export class Coordinator {
   async pause(paused: boolean): Promise<Config> {
     return this.store.atomic(async tx => {
       const c = configSchema.parse(await tx.get('config') ?? defaultConfig);
-      if (!paused) requireThat(await tx.get('baseline') && await tx.get('webhookTest'), 'BASELINE_AND_SIGNED_TEST_REQUIRED');
+      if (!paused) {
+        requireThat(await tx.get('baseline') && await tx.get('webhookTest'), 'BASELINE_AND_SIGNED_TEST_REQUIRED');
+        if (c.mode === 'LIVE') requireThat(c.liveEnabled && await tx.get('liveGrant') === await configurationHash(c), 'LIVE_ACTIVATION_REQUIRED');
+      }
       const next = { ...c, paused, revision: c.revision + 1 }; await tx.put('config', next); return next;
     });
   }
@@ -52,7 +137,7 @@ export class Coordinator {
     const snapshot = await this.provider.fetchSnapshot(this.clock());
     await this.store.atomic(async tx => {
       for (const r of snapshot.data) if (r.alert) {
-        await tx.put(guard(r.alert), 'BASELINE'); await tx.put(source(r.alert), 'BASELINE');
+        await baselineAlert(tx, r.alert);
       }
       await tx.put('latest', snapshot); await tx.put('baseline', this.clock());
     });
@@ -84,6 +169,8 @@ export class Coordinator {
       for (const i of (await tx.list<Intent>({ prefix: 'intent:' })).values()) {
         if (i.state === 'CLAIMED') await schedule(tx, task('submit', now, i.id));
         else if (!terminal.has(i.state)) await schedule(tx, task('reconcile', now, i.id));
+        else if (i.config.mode === 'LIVE' && !i.closedAt && i.orders.some(o => o.filled > 0))
+          await schedule(tx, task('position', Math.max(now, Date.parse(i.alert.expiresAt) + 3600000), i.id));
       }
     });
   }
@@ -98,13 +185,16 @@ export class Coordinator {
     const baselined = await this.store.atomic(tx => tx.get('baseline'));
     if (!baselined) {
       await this.store.atomic(async tx => {
-        for (const r of snapshot.data) if (r.alert) { await tx.put(guard(r.alert), 'BASELINE'); await tx.put(source(r.alert), 'BASELINE'); }
+        for (const r of snapshot.data) if (r.alert) await baselineAlert(tx, r.alert);
         await tx.put('baseline', this.clock()); await this.finishReceipts(tx, started, 'DONE', 'BASELINED');
       }); return;
     }
     if (config.paused) {
       await this.store.atomic(tx => this.finishReceipts(tx, started, 'DONE', 'PAUSED')); return;
     }
+    if (config.mode === 'LIVE') requireThat(config.liveEnabled && await this.store.atomic(tx => tx.get('liveGrant')) === await configurationHash(config), 'LIVE_ACTIVATION_REQUIRED');
+    await this.refreshCalendar(config);
+    const broker = this.brokerFor(config);
     const policy = strategyRegistry[config.strategy];
     const plan = policy.pair(snapshot, config, this.calendar, this.clock());
     const planId = key('plan', namespace, plan.alerts.SPX.alertDate, plan.alerts.SPX.expirationDate);
@@ -116,9 +206,9 @@ export class Coordinator {
     for (const index of indices) {
       if (plan.quantities[index] === 0) continue;
       const a = plan.alerts[index];
-      const evidence = await this.broker.preflight(a, config, this.clock());
+      const evidence = await broker.preflight(a, config, this.clock());
       const built = policy.construct(a, plan.quantities[index], config, evidence, this.clock(), crypto.randomUUID());
-      const preview = await this.broker.preview(built.order);
+      const preview = await broker.preview(built.order);
       requireThat(Number.isFinite(preview.buyingPower) && preview.buyingPower >= 0 && Number.isFinite(preview.fees) && preview.fees >= 0, 'PREVIEW_UNVERIFIED');
       const window = policy.timing(a, config, this.calendar, this.clock());
       available = Math.min(available, evidence.buyingPower);
@@ -134,8 +224,8 @@ export class Coordinator {
       if (await tx.get(planId)) return;
       for (const i of prepared) requireThat(!(await tx.get(guard(i.alert))) && !(await tx.get(source(i.alert))), 'TRADE_ALREADY_CONSUMED');
       const existing = [...(await tx.list<Intent>({ prefix: 'intent:' })).values()];
-      // Filled positions keep their reserve until explicit settlement evidence is implemented.
-      const reserved = existing.filter(i => !['CANCELED', 'EXPIRED', 'REJECTED', 'BLOCKED'].includes(i.state) || i.orders.some(o => o.filled > 0))
+      // Filled live positions retain their reserve until broker-confirmed absence after expiration.
+      const reserved = existing.filter(i => !i.closedAt && (!['CANCELED', 'EXPIRED', 'REJECTED', 'BLOCKED'].includes(i.state) || i.orders.some(o => o.filled > 0)))
         .reduce((sum, i) => sum + i.reservation, 0);
       const total = prepared.reduce((sum, i) => sum + i.reservation, 0);
       if (prepared.length) {
@@ -144,7 +234,7 @@ export class Coordinator {
           prepared.reduce((sum, i) => sum + i.fees, 0) <= config.strategySettings.risk.maxFees &&
           prepared.reduce((sum, i) => sum + i.order.quantity, 0) <= config.strategySettings.risk.maxContracts, 'COMBINED_RISK_LIMIT');
       }
-      await tx.put(planId, { ...plan, config, committedAt: this.clock(), simulation: true });
+      await tx.put(planId, { ...plan, config, committedAt: this.clock(), simulation: config.mode === 'SIMULATION' });
       for (const i of prepared) {
         await tx.put(guard(i.alert), i.id); await tx.put(source(i.alert), i.id);
         await tx.put(`intent:${i.id}`, i); await schedule(tx, task('submit', this.clock(), i.id));
@@ -162,6 +252,7 @@ export class Coordinator {
     requireThat(current && current.action === 'TRADE' && current.sourceTradeId === i.alert.sourceTradeId &&
       current.eventId === i.alert.eventId && JSON.stringify(current.strikes) === JSON.stringify(i.alert.strikes) &&
       current.expirationDate === i.alert.expirationDate, 'SIGNAL_REVISED_OR_DENIED');
+    await this.refreshCalendar(i.config);
     const window = strategyRegistry[i.config.strategy].timing(current, i.config, this.calendar, this.clock());
     requireThat(this.clock() >= window.open && this.clock() < window.entry, 'OUTSIDE_ENTRY_WINDOW');
   }
@@ -172,9 +263,9 @@ export class Coordinator {
       return;
     }
     await this.authorize(i);
-    const built = strategyRegistry[i.config.strategy].construct(i.alert, i.order.quantity, i.config, await this.broker.preflight(i.alert, i.config, this.clock()), this.clock(), i.order.correlation);
+    const built = strategyRegistry[i.config.strategy].construct(i.alert, i.order.quantity, i.config, await this.brokerFor(i.config).preflight(i.alert, i.config, this.clock()), this.clock(), i.order.correlation);
     requireThat(await digest(JSON.stringify(built.order)) === i.hash, 'ORDER_ARGUMENTS_CHANGED');
-    const preview = await this.broker.preview(i.order);
+    const preview = await this.brokerFor(i.config).preview(i.order);
     requireThat(Number.isFinite(preview.buyingPower) && preview.buyingPower >= 0 && Number.isFinite(preview.fees) && preview.fees >= 0 &&
       preview.buyingPower + preview.fees <= i.reservation && preview.fees <= i.fees &&
       built.buyingPower >= i.reservation + i.config.strategySettings.risk!.buyingPowerReserve, 'PREFLIGHT_CHANGED');
@@ -190,7 +281,7 @@ export class Coordinator {
     });
     if (!claimed) return;
     try {
-      const order = await this.broker.submit(i.order);
+      const order = await this.brokerFor(i.config).submit(i.order);
       requireThat(order.id, 'MISSING_ORDER_ID'); await this.record(i.id, order);
     } catch {
       await this.store.atomic(async tx => { const current = await tx.get<Intent>(`intent:${id}`);
@@ -216,16 +307,48 @@ export class Coordinator {
       const pending = i.pendingCorrelation && i.pendingCorrelation !== order.correlation;
       const last = orders.at(-1)!;
       const incompleteFills = last.status === 'FILLED' && last.filled !== last.quantity;
-      const state = pending || incompleteFills ? 'UNKNOWN' : last.status;
+      let state: Intent['state'] = pending || incompleteFills ? 'UNKNOWN' : last.status;
+      if (terminal.has(state) && orders.some(o => !terminal.has(o.status))) state = 'UNKNOWN';
+      if (!pending && orders.every(o => terminal.has(o.status)) && orders.reduce((sum, o) => sum + o.filled, 0) === i.order.quantity) state = 'FILLED';
       const next: Intent = { ...i, orders, state, reconciliations: 0 };
+      // Broker terminal status and execution details can arrive separately. Require a stable read before releasing reserves.
+      if (i.config.mode === 'LIVE' && terminal.has(state)) {
+        const signature = await digest(JSON.stringify(orders));
+        const stable = i.terminalSignature === signature && i.terminalObservedAt !== undefined && this.clock() - i.terminalObservedAt >= 15000;
+        if (i.terminalSignature !== signature) { next.terminalSignature = signature; next.terminalObservedAt = this.clock(); }
+        if (!stable) state = next.state = 'UNKNOWN';
+      }
       if (i.pendingCorrelation === order.correlation) { delete next.pendingCorrelation; delete next.nextCredit; }
       await tx.put(`intent:${id}`, next);
       if (!terminal.has(state)) {
         await schedule(tx, task('reconcile', this.clock() + 15000, id));
-        await schedule(tx, task('cancel', i.deadline, id));
+        if (!terminal.has(last.status) || pending) await schedule(tx, task('cancel', Math.max(this.clock() + 15000, i.deadline), id));
         if (!pending && i.config.strategySettings.pricing.kind === 'LADDER' && this.clock() < i.entryDeadline &&
           orders.at(-1)!.credit! > i.config.strategySettings.pricing.floors[i.alert.symbol])
           await schedule(tx, task('reprice', this.clock() + i.config.strategySettings.pricing.intervalSeconds * 1000, id));
+      }
+      if (i.config.mode === 'LIVE' && orders.some(o => o.filled > 0) && terminal.has(state) && !i.closedAt)
+        await schedule(tx, task('position', Math.max(this.clock() + 3600000, Date.parse(i.alert.expiresAt) + 3600000), id));
+    });
+  }
+  private async reconcilePosition(id: string) {
+    const i = await this.intent(id); if (i.closedAt) return;
+    const broker = this.brokerFor(i.config); requireThat(broker.positionAbsent, 'POSITION_RECONCILIATION_UNAVAILABLE');
+    requireThat(this.clock() > Date.parse(i.alert.expiresAt), 'POSITION_NOT_EXPIRED');
+    for (const order of i.orders) {
+      const fresh = await broker.get(order.id);
+      requireThat(terminal.has(fresh.status) && fresh.filled === order.filled, 'POSITION_ORDER_UNRESOLVED');
+    }
+    const absent = await broker.positionAbsent(i.order);
+    await this.store.atomic(async tx => {
+      const current = await tx.get<Intent>(`intent:${id}`); requireThat(current, 'INTENT_NOT_FOUND');
+      const first = await tx.get<number>(`position-absent:${id}`);
+      if (absent && first && this.clock() - first >= 300000) {
+        await tx.put(`intent:${id}`, { ...current, closedAt: this.clock(), reason: 'BROKER_POSITIONS_CONFIRMED_ABSENT' });
+        await tx.delete(`position-absent:${id}`);
+      } else {
+        if (absent) await tx.put(`position-absent:${id}`, first ?? this.clock()); else await tx.delete(`position-absent:${id}`);
+        await tx.put(`task:position:${id}`, task('position', this.clock() + (absent ? 300000 : 3600000), id));
       }
     });
   }
@@ -233,7 +356,7 @@ export class Coordinator {
     const i = await this.intent(id);
     if (i.state === 'CLAIMED' || terminal.has(i.state)) return;
     if (!i.orders.length || i.pendingCorrelation) {
-      const found = await this.broker.find(i.pendingCorrelation ?? i.order.correlation, i.created);
+      const found = await this.brokerFor(i.config).find(i.pendingCorrelation ?? i.order.correlation, i.created);
       if (found.length !== 1) {
         await this.store.atomic(async tx => {
           const current = await tx.get<Intent>(`intent:${id}`); requireThat(current, 'INTENT_NOT_FOUND');
@@ -244,27 +367,27 @@ export class Coordinator {
         }); return;
       }
       // Refresh old legs before attaching a replacement; late fills must count against the same budget.
-      for (const old of i.orders) await this.record(id, await this.broker.get(old.id));
+      for (const old of i.orders) await this.record(id, await this.brokerFor(i.config).get(old.id));
       await this.record(id, found[0]!);
     } else {
-      for (const o of i.orders) await this.record(id, await this.broker.get(o.id));
+      for (const o of i.orders) await this.record(id, await this.brokerFor(i.config).get(o.id));
     }
   }
   private async cancel(id: string): Promise<void> {
-    await this.reconcile(id);
+    try { await this.reconcile(id); }
+    catch (e) { await this.store.atomic(tx => tx.put('diagnostic', { at: this.clock(), code: safeError(e) })); }
     const i = await this.intent(id);
     if (terminal.has(i.state)) return;
-    const working = i.orders.filter(o => ['WORKING', 'PARTIALLY_FILLED'].includes(o.status));
-    if (!working.length || i.pendingCorrelation) {
-      await this.store.atomic(tx => schedule(tx, task('reconcile', this.clock() + 30000, id))); return;
-    }
+    const working = i.orders.filter(o => ['PENDING', 'WORKING', 'PARTIALLY_FILLED', 'UNKNOWN'].includes(o.status));
     // A pause does not cancel by itself, but explicit/deadline cancellations remain authorized.
     await this.store.atomic(async tx => {
       const current = await tx.get<Intent>(`intent:${id}`); requireThat(current, 'INTENT_NOT_FOUND');
       await tx.put(`intent:${id}`, { ...current, state: 'UNKNOWN', reason: 'CANCEL_REQUESTED', lastMutationAt: this.clock() });
       await schedule(tx, task('reconcile', this.clock() + 15000, id));
     });
-    for (const o of working) await this.broker.cancel(o.id);
+    for (const o of working) await this.brokerFor(i.config).cancel(o.id);
+    if (i.config.mode === 'LIVE' && (i.pendingCorrelation || !i.orders.length))
+      await this.brokerFor(i.config).cancelUncertain?.(i.pendingCorrelation ?? i.order.correlation);
     await this.reconcile(id);
   }
   async cancelOwned(id: string): Promise<void> {
@@ -274,6 +397,7 @@ export class Coordinator {
     await this.reconcile(id);
     let i = await this.intent(id);
     if (terminal.has(i.state) || i.pendingCorrelation || i.state === 'UNKNOWN') return;
+    if (i.config.mode === 'LIVE' && (i.state !== 'WORKING' || i.orders.some(o => o.filled > 0))) return;
     if (this.clock() >= i.deadline) { await this.cancel(id); return; }
     if ((await this.config()).paused || this.clock() >= i.entryDeadline) return;
     const p = i.config.strategySettings.pricing;
@@ -284,18 +408,18 @@ export class Coordinator {
     if (credit === latest.credit) return;
     requireThat(Math.abs(credit / i.tick - Math.round(credit / i.tick)) < 1e-7, 'INVALID_LADDER_TICK');
     await this.authorize(i);
-    const current = await this.broker.get(latest.id);
+    const current = await this.brokerFor(i.config).get(latest.id);
     await this.record(id, current);
     if (!['WORKING', 'PARTIALLY_FILLED'].includes(current.status)) return;
     i = await this.intent(id);
     const remaining = i.order.quantity - i.orders.reduce((n, o) => n + o.filled, 0);
     if (remaining <= 0) return;
     const correlation = crypto.randomUUID();
-    const evidence = await this.broker.preflight(i.alert, i.config, this.clock());
+    const evidence = await this.brokerFor(i.config).preflight(i.alert, i.config, this.clock());
     const built = strategyRegistry[i.config.strategy].construct(i.alert, remaining, i.config, evidence, this.clock(), correlation);
     requireThat(built.order.legs.every((l, n) => l.symbol === i.order.legs[n]?.symbol), 'REPLACEMENT_CONTRACT_CHANGED');
     const replacement = { ...built.order, credit };
-    const preview = await this.broker.preview(replacement);
+    const preview = await this.brokerFor(i.config).preview(replacement);
     requireThat(Number.isFinite(preview.buyingPower) && preview.buyingPower >= 0 && Number.isFinite(preview.fees) && preview.fees >= 0 &&
       preview.buyingPower + preview.fees <= i.reservation && preview.fees <= i.fees &&
       evidence.buyingPower >= i.reservation + i.config.strategySettings.risk!.buyingPowerReserve, 'REPLACEMENT_PREFLIGHT_CHANGED');
@@ -311,8 +435,8 @@ export class Coordinator {
       await schedule(tx, task('reconcile', this.clock() + 15000, id));
     });
     try {
-      const next = await this.broker.replace(current.id, remaining, credit, correlation);
-      await this.record(id, await this.broker.get(current.id)); await this.record(id, next);
+      const next = await this.brokerFor(i.config).replace(current.id, remaining, credit, correlation);
+      await this.record(id, await this.brokerFor(i.config).get(current.id)); await this.record(id, next);
     } catch { /* Persisted UNKNOWN + lineage; no blind retry. */ }
   }
   async intent(id: string): Promise<Intent> {
@@ -335,9 +459,11 @@ export class Coordinator {
           else if (work.kind === 'submit') await this.submit(work.intentId!);
           else if (work.kind === 'reconcile') await this.reconcile(work.intentId!);
           else if (work.kind === 'cancel') await this.cancel(work.intentId!);
+          else if (work.kind === 'position') await this.reconcilePosition(work.intentId!);
           else await this.reprice(work.intentId!);
           await this.store.atomic(async tx => { const current = await tx.get<Task>(`task:${work.id}`);
-            if (current?.at === lease) await tx.delete(`task:${work.id}`); });
+            if (current?.at === lease) await tx.delete(`task:${work.id}`);
+            await tx.delete(`dead:${work.id}`); });
         } catch (e) {
           const reason = safeError(e);
           const retryAt = e instanceof Blocked ? e.retryAt : undefined;
@@ -345,7 +471,7 @@ export class Coordinator {
           await this.store.atomic(async tx => {
             await tx.put('diagnostic', { at: now, code: reason });
             const attempts = work.attempts + (retryAt ? 0 : 1);
-            if ((transient || work.kind === 'reconcile' || work.kind === 'cancel') && attempts < 5 && now - work.created < 3600000) {
+            if ((transient || work.kind === 'reconcile' || work.kind === 'cancel' || work.kind === 'position') && attempts < 5 && now - work.created < 3600000) {
               await tx.put(`task:${work.id}`, { ...work, attempts, at: Math.max(now + 30000, retryAt ?? 0) });
             } else {
               await tx.delete(`task:${work.id}`); await tx.put(`dead:${work.id}`, { ...work, reason, at: now });

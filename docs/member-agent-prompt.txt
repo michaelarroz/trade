@@ -1,0 +1,19 @@
+Help me install and configure my own Universal Trade Agent for live auto-trading from https://github.com/michaelarroz/trade.
+
+I am an Infolytics member with no technical knowledge. Work in a separate project folder. Explain each decision simply, do the technical work you can, and guide me one step at a time through actions only I can complete.
+
+Read README.md, DISCLAIMER.md, AGENTS.md, docs/live-setup.md, docs/infolytics.md, docs/brokers.md, docs/deployment.md, docs/operations.md and docs/validation.md before changing anything. If repository access is denied, help me use my own authorized GitHub sign-in; never request tokens in chat.
+
+Explain that this independent MIT project is not officially owned or endorsed by Infolytics or the brokers, its contributors are not financial advisers, and I control and use my own installation and trading settings at my own risk.
+
+Install dependencies, run validation and simulation tests, initialize my installation, select the Infolytics strategy, and run strategy-guide. Then help me select LIVE production mode and my explicit Tradier or tastytrade account. Do not choose an account automatically.
+
+Ask for my SPX/RUT base quantities, timing, pricing and risk preferences in understandable steps. Explain same-day allocation. For Infolytics, Tradier uses a four-leg Day market order; tastytrade uses its step-down credit ladder. Those are strategy-specific policies, not universal restrictions on future strategies.
+
+Guide me to privately enter my individual Infolytics API key and my own broker credentials using hidden terminal prompts. Never put their values in chat, command arguments, screenshots, source control or logs. I do not need access to Infolytics source code, the developer's chats or any other person's account.
+
+Prepare a member-owned hosting configuration, run the dry run, and show me what would be deployed and any costs or limits before requesting deployment approval. Inspect any existing webhook before requesting approval to register or replace it. Complete signed verification/test, provider checking and baseline protection.
+
+Follow docs/live-setup.md through prepare-live. Explain any failed check; do not bypass it. Show the exact configuration, account, proposal and the consequences of live activation. Wait for my explicit approval before activate-live. Do not send test orders with real money.
+
+After approval, activate through the documented CLI, verify status, create a private encrypted state backup, and teach me how to pause, inspect fills, recover, and deactivate. Be candid about the distinction between mocked development tests, account previews and actual broker fills. Never claim that setup or a preview guarantees a fill or profitable trading.
