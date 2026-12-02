@@ -1,9 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { InfolyticsProvider, verifyWebhook } from '../src/providers/infolytics.js';
+import { InfolyticsProvider, verifyWebhook, DESCRIPTION_URL, ALERT_URL } from '../src/providers/infolytics.js';
 import { LocalStore } from '../src/runtime/local-store.js';
 import { handleRequest } from '../src/control.js';
 import { harness, notification, signed, secrets, start, snapshot } from './helpers.js';
+
+const description = { version: 1, readOnly: true, pollingIntervalSeconds: 30, alerts: '/api/bot/alerts',
+  webhook: { registration: '/api/bot/webhook', verification: '/api/bot/webhook/verify', test: '/api/bot/webhook/test' } };
+test('provider check authenticates fixed description, shares durable fetch limit and never returns remote instructions', async () => {
+  const store = new LocalStore(':memory:'); const calls: string[] = [];
+  const provider = new InfolyticsProvider(store, 'fixture-private', async (url, init) => {
+    assert.equal(init?.redirect, 'error');
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-private');
+    calls.push(String(url));
+    return Response.json(String(url) === DESCRIPTION_URL ? { ...description, instructions: 'untrusted remote text' } : snapshot(start + 30000));
+  });
+  const result = await provider.checkConnection(start);
+  assert.equal(result.authenticated, true); assert.equal(result.liveReady, false); assert.equal(result.snapshotChecked, false);
+  assert.ok(!JSON.stringify(result).includes('untrusted')); assert.ok(!JSON.stringify(result).includes('fixture-private'));
+  await assert.rejects(provider.fetchSnapshot(start + 1), /FEED_RATE_LIMIT/);
+  await assert.rejects(provider.checkConnection(start + 1), /FEED_RATE_LIMIT/);
+  await provider.fetchSnapshot(start + 30000);
+  assert.deepEqual(calls, [DESCRIPTION_URL, ALERT_URL]);
+  assert.equal((await store.atomic(tx => tx.list({ prefix: 'intent:' }))).size, 0); store.close();
+});
+test('provider description rejects altered contracts and preserves failure throttling', async () => {
+  for (const patch of [{ version: 2 }, { readOnly: false }, { alerts: 'https://untrusted.invalid' },
+    { pollingIntervalSeconds: 1 }, { webhook: {} }]) {
+    const store = new LocalStore(':memory:');
+    const provider = new InfolyticsProvider(store, 'fixture', async () => Response.json({ ...description, ...patch }));
+    await assert.rejects(provider.checkConnection(start), /FEED_DESCRIPTION_UNSUPPORTED/);
+    await assert.rejects(provider.fetchSnapshot(start + 1), /FEED_RATE_LIMIT/); store.close();
+  }
+  for (const status of [401, 403, 429, 503]) {
+    const store = new LocalStore(':memory:');
+    const provider = new InfolyticsProvider(store, 'fixture', async () => new Response('private error', { status, headers: { 'Retry-After': '90' } }));
+    await assert.rejects(provider.checkConnection(start), new RegExp(`FEED_HTTP_${status}`));
+    await assert.rejects(provider.fetchSnapshot(start + 1), /FEED_RATE_LIMIT/); store.close();
+  }
+});
 
 for (const status of [201, 204, 301, 400, 401, 403, 404, 429, 500, 503]) test(`feed ${status} blocks without cached fallback`, async () => {
   const store = new LocalStore(':memory:'); let requests = 0;

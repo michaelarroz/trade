@@ -27,6 +27,7 @@ Copy this prompt into your own agent:
 ## What is included
 
 - **Strategy registry:** `infolytics-overnight-v1` is the only supported strategy. Its allocation, timing, and execution rules live under `strategySettings`. Future strategies need separate policies, schemas, and tests.
+- **Member onboarding:** `strategy-guide` supplies the selected strategy's repository-owned instructions. Infolytics members enter their own API key privately; `provider-check` authenticates its API description. The key supplies alert access, not broker credentials or member settings.
 - **Durable coordinator:** SQLite locally, SQLite-backed Durable Objects on Workers. Transactional receipts, immutable allocations, cross-account/broker duplicate guards, persisted recovery tasks and replacement history.
 - **Broker connections:** Tradier personal token and tastytrade personal OAuth, explicit account validation, read-only connection checks, preview/dry-run encoders, and synthetic execution. Real order mutations throw `LIVE_EXECUTION_COMPILED_OUT`.
 - **Control:** configuration preview, strategy/broker selection, quantities, pause/resume, baseline, recovery, status, orders, fills, diagnostics, export, cancellation of simulated bot orders, upgrade and uninstall guidance. No generic arbitrary-order endpoint.

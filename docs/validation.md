@@ -8,7 +8,7 @@ Validation date: December 1, 2026. Release: `0.1.0`, simulation only. No real AP
 |---|---|
 | Strict TypeScript | Passed |
 | Source hygiene | Passed |
-| Deterministic tests | 49 passed |
+| Deterministic tests | 52 passed |
 | Local integration tests | 2 passed: workerd/SQLite and real CLI/server |
 | Worker + CLI bundle | Passed |
 | Wrangler deployment dry run | Passed; no upload/deployment |
@@ -36,6 +36,7 @@ The resource numbers describe an application-level model, not measured Cloudflar
 - Every allocation example, both SKIP, zero/negative/fractional quantities, provider action/version/date/symbol validation, unknown levels, ordered strikes, exact four equal-quantity PM legs.
 - Missing/stale/mismatched counterpart, bounded delayed arrival, deadline and expiration-day rejection, Friday/Monday and holiday gaps, DST and early-close fixture sessions.
 - API denial/error/non-200, timeout, malformed payload, future response clock, durable fetch throttling and Retry-After. No cached trading fallback.
+- Authenticated API-description checking, altered endpoint/version rejection, shared description/snapshot rate limit, discarded remote instructions, and Level 3/4 compatibility while preserving authoritative SKIP.
 - Raw-body HMAC, timestamp, wrong signature, ID mismatch, oversize payload, challenge/test behavior, duplicate storms, body changes under an existing ID and unauthorized control writes/reads.
 - Baseline consumption, changed event IDs, transactional config revisions, settings changes mid-plan, frozen quantities after denial, combined buying power and no reallocation.
 - Concurrent coordinator processing, broker/account switch without replay, persistent restart, crash before/after submission, missing acknowledgement ID, response loss, eventual history visibility and unresolved ambiguity.

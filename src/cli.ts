@@ -11,6 +11,7 @@ import { Coordinator } from './coordinator.js';
 import { InfolyticsProvider, readBounded } from './providers/infolytics.js';
 import { SimulationBroker } from './brokers/simulation.js';
 import { TradierConnection, TastytradeConnection } from './brokers/connections.js';
+import { strategyRegistry } from './strategies/registry.js';
 
 const dir = resolve('.local');
 const secretNames = ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', 'WEBHOOK_SIGNING_SECRET', 'WEBHOOK_ID',
@@ -93,7 +94,7 @@ async function main() {
   const [cmd = 'help', ...args] = process.argv.slice(2).filter(v => v !== '--json');
   if (cmd === 'help') {
     out({ name: 'Universal Trade Agent', mode: 'SIMULATION', commands: [
-      'setup', 'secret NAME', 'serve', 'strategies', 'select-strategy infolytics-overnight-v1',
+      'setup', 'secret NAME', 'serve', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'select-strategy infolytics-overnight-v1',
       'select-broker tradier|tastytrade sandbox|production ACCOUNT_ID', 'connections',
       'preview CONFIG.json', 'configure CONFIG.json', 'quantities SPX RUT REVISION', 'pause', 'resume',
       'baseline', 'recover', 'status', 'latest-alerts', 'working-orders', 'fills', 'diagnostics', 'export',
@@ -109,6 +110,11 @@ async function main() {
     out({ setup: true, mode: 'SIMULATION', liveEnabled: false,
       disclaimer: 'Independent project; not officially owned or endorsed by strategy providers or brokers. We are not financial advisers. You control your own agent, setup and trading decisions, at your own risk. Read DISCLAIMER.md.',
       next: 'npm run cli -- serve', readiness: readiness() }); return;
+  }
+  if (cmd === 'strategy-guide') {
+    const selected = args[0] ?? configSchema.parse(await readJson(resolve(dir, 'config.json'))).strategy;
+    const strategy = z.enum(Object.keys(strategyRegistry) as [keyof typeof strategyRegistry]).parse(selected);
+    out(strategyRegistry[strategy].setup); return;
   }
   const secret = await secrets();
   if (cmd === 'secret') {

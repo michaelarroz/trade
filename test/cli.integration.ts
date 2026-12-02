@@ -12,7 +12,11 @@ test('real CLI setup and authenticated local server keep safe defaults and rejec
   const invoke = async (...args: string[]) => JSON.parse((await promisify(execFile)(process.execPath, [cli, ...args], { cwd: dir })).stdout) as Record<string, unknown>;
   let server: ReturnType<typeof spawn> | undefined;
   try {
+    const guide = await invoke('strategy-guide', 'infolytics-overnight-v1');
+    assert.equal(guide.instructionsSource, 'repository'); assert.equal(guide.liveReady, false);
+    await assert.rejects(invoke('strategy-guide', 'unknown-strategy'));
     const setup = await invoke('setup'); assert.equal(setup.liveEnabled, false);
+    assert.deepEqual(await invoke('strategy-guide'), guide);
     assert.equal((await stat(join(dir, '.local/secrets.json'))).mode & 0o077, 0);
     server = spawn(process.execPath, [cli, 'serve'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
     await new Promise<void>((res, rej) => {
@@ -22,6 +26,9 @@ test('real CLI setup and authenticated local server keep safe defaults and rejec
     });
     const status = await invoke('status'); const config = status.config as { paused: boolean; revision: number };
     assert.equal(config.paused, true); assert.equal(config.revision, 1);
+    await assert.rejects(invoke('provider-check'), (error: unknown) => {
+      assert.equal(JSON.parse((error as { stdout: string }).stdout).error, 'FEED_SECRET_MISSING'); return true;
+    });
     const changed = await invoke('quantities', '8', '0', '1');
     assert.deepEqual((changed.config as { strategySettings: { quantities: unknown } }).strategySettings.quantities, { SPX: 8, RUT: 0 });
     await assert.rejects(invoke('resume')); await assert.rejects(invoke('arbitrary-order'));

@@ -27,6 +27,10 @@ export class Coordinator {
     requireThat(broker.simulation === true, 'LIVE_EXECUTION_COMPILED_OUT');
   }
   async config(): Promise<Config> { return this.store.atomic(async tx => configSchema.parse(await tx.get('config') ?? defaultConfig)); }
+  async checkProvider() {
+    requireThat(this.provider.checkConnection, 'PROVIDER_CHECK_UNAVAILABLE');
+    return this.provider.checkConnection(this.clock());
+  }
   async configure(value: unknown, expectedRevision: number): Promise<Config> {
     const requested = configSchema.parse(value);
     return this.store.atomic(async tx => {

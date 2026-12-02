@@ -6,6 +6,14 @@ import { SimulationBroker } from '../src/brokers/simulation.js';
 import { LocalStore } from '../src/runtime/local-store.js';
 import { snapshot, simulationConfig, calendar, start, alert } from './helpers.js';
 
+test('documented base Levels 3/4 are compatible and action alone determines eligibility', () => {
+  const s = snapshot(); s.data[0]!.alert!.level = 'Level 3'; s.data[1]!.alert!.level = 'Level 4';
+  const c = simulationConfig(); c.strategySettings.supportedLevels = [...defaultConfig.strategySettings.supportedLevels];
+  assert.deepEqual(pair(s, c, calendar, start).quantities, { SPX: 4, RUT: 4 });
+  s.data[1]!.alert!.action = 'SKIP'; s.data[1]!.alert!.appAction = 'TRADE';
+  assert.deepEqual(pair(s, c, calendar, start).quantities, { SPX: 8, RUT: 0 });
+});
+
 for (const [spx, rut, actionSPX, actionRUT, expected] of [
   [8, 8, 'TRADE', 'TRADE', [4, 4]], [5, 3, 'TRADE', 'TRADE', [2, 1]],
   [1, 1, 'TRADE', 'TRADE', [0, 0]], [8, 0, 'TRADE', 'TRADE', [8, 0]],

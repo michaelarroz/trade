@@ -4,7 +4,9 @@ This is the member-facing contract implemented by this repository. It contains n
 
 ## Authorized latest-state API
 
-`GET https://app.infolytics.io/api/bot` describes the API. Fetch both indices with:
+`GET https://app.infolytics.io/api/bot` requires the member Bearer key and returns API version 1, `readOnly: true`, a polling interval of at least 30 seconds, the `/api/bot/alerts` path and webhook registration/verification/test paths. It does **not** return bot configuration instructions. `provider-check` validates this description against fixed expected paths and returns only a sanitized connection report. It shares the alert client's durable rate reservation, never executes returned text, and does not constitute alert or live-trading readiness. The selected strategy's reviewed setup instructions come from the repository via `strategy-guide`.
+
+Fetch both indices with:
 
 ```http
 GET https://app.infolytics.io/api/bot/alerts

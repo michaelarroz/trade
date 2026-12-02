@@ -23,6 +23,7 @@ Start `npm run cli -- serve` in a dedicated terminal. Use another terminal for t
 ```sh
 npm run cli -- strategies
 npm run cli -- select-strategy infolytics-overnight-v1
+npm run cli -- strategy-guide
 npm run cli -- status
 ```
 
@@ -47,7 +48,7 @@ The `revision` in the draft must equal the current revision reported by `status`
 
 ## 3. Supply your own credentials only when connecting
 
-The core simulation demo does not require any credential. For an explicitly requested read-only connection, use the broker instructions in [brokers.md](brokers.md). Enter secrets directly in your private terminal; input is hidden:
+The core simulation demo does not require any credential. Infolytics members obtain their individual API key privately from Infolytics; this project does not issue keys or require access to provider infrastructure. That key unlocks alerts and webhook management, not broker access or live trading. Configuration instructions ship with this repository and are available through `strategy-guide`; the provider API does not return them. For an explicitly requested read-only broker connection, use [brokers.md](brokers.md). Enter secrets directly in your private terminal; input is hidden:
 
 ```sh
 npm run cli -- secret TRADE_ALERT_API_KEY
@@ -62,7 +63,13 @@ The CLI stores secrets in `.local/secrets.json` with mode 0600 inside a mode-070
 
 ## 4. Verify the provider, baseline and optional webhook
 
-Use the provider's API description and [provider-contract.md](provider-contract.md). The member key must belong to you. No installation requires access to provider internals. First inspect an existing callback:
+Use the provider's API description and [provider-contract.md](provider-contract.md). The member key must belong to you. No installation requires access to provider internals. After storing your key and restarting the server, run:
+
+```sh
+npm run cli -- provider-check
+```
+
+This authenticates `GET /api/bot` and checks its version and fixed endpoint contract. It does not validate the alert snapshot, establish a baseline, register a callback, alter configuration or enable trading. Wait at least 30 seconds before `baseline` or another provider check; description checks and alert reads share the durable rate limit. If throttled, honor the provider retry interval. Then inspect an existing callback:
 
 ```sh
 npm run cli -- webhook status

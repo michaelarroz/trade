@@ -3,8 +3,19 @@ import { Blocked, snapshotSchema, type Snapshot, requireThat, instant } from '..
 import type { Store } from '../storage.js';
 
 export const ALERT_URL = 'https://app.infolytics.io/api/bot/alerts';
+export const DESCRIPTION_URL = 'https://app.infolytics.io/api/bot';
+const descriptionSchema = z.object({
+  version: z.literal(1), readOnly: z.literal(true), pollingIntervalSeconds: z.number().int().min(30).max(3600),
+  alerts: z.literal('/api/bot/alerts'),
+  webhook: z.object({ registration: z.literal('/api/bot/webhook'), verification: z.literal('/api/bot/webhook/verify'),
+    test: z.literal('/api/bot/webhook/test') }),
+});
+export interface ProviderCheck {
+  provider: string; authenticated: true; contractVersion: number; checkedAt: string;
+  configurationInstructions: 'repository'; snapshotChecked: false; liveReady: false;
+}
 export type Fetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
-export interface Provider { fetchSnapshot(now: number): Promise<Snapshot>; }
+export interface Provider { fetchSnapshot(now: number): Promise<Snapshot>; checkConnection?(now: number): Promise<ProviderCheck>; }
 export function retryAfter(header: string | null, now: number): number {
   if (!header) return now + 60000;
   const seconds = Number(header);
@@ -29,7 +40,7 @@ export async function readBounded(response: Request | Response, limit = 16384): 
 }
 export class InfolyticsProvider implements Provider {
   constructor(private store: Store, private secret: string, private http: Fetcher = fetch) {}
-  async fetchSnapshot(now: number): Promise<Snapshot> {
+  private async request(url: typeof ALERT_URL | typeof DESCRIPTION_URL, now: number): Promise<Response> {
     requireThat(this.secret.length > 0, 'FEED_SECRET_MISSING');
     // Durable reservation precedes every fetch, including failures and overlapping work.
     await this.store.atomic(async tx => {
@@ -38,7 +49,7 @@ export class InfolyticsProvider implements Provider {
       await tx.put('provider:infolytics:nextFetch', now + 30000);
     });
     let response: Response;
-    try { response = await this.http(ALERT_URL, { headers: { Authorization: `Bearer ${this.secret}`, Accept: 'application/json',
+    try { response = await this.http(url, { headers: { Authorization: `Bearer ${this.secret}`, Accept: 'application/json',
       'Cache-Control': 'no-cache' }, redirect: 'error', signal: AbortSignal.timeout(10000) }); }
     catch { throw new Blocked('FEED_UNAVAILABLE'); }
     if (response.status !== 200) {
@@ -46,6 +57,20 @@ export class InfolyticsProvider implements Provider {
       if (next) await this.store.atomic(tx => tx.put('provider:infolytics:nextFetch', next));
       throw new Blocked(`FEED_HTTP_${response.status}`, next);
     }
+    return response;
+  }
+  async checkConnection(now: number): Promise<ProviderCheck> {
+    const response = await this.request(DESCRIPTION_URL, now);
+    try {
+      const data = descriptionSchema.parse(JSON.parse(await readBounded(response)));
+      await this.store.atomic(tx => tx.put('provider:infolytics:nextFetch', now + data.pollingIntervalSeconds * 1000));
+      // Return our own allowlisted report, never remote instructions or response text.
+      return { provider: 'infolytics', authenticated: true, contractVersion: data.version,
+        checkedAt: new Date(now).toISOString(), configurationInstructions: 'repository', snapshotChecked: false, liveReady: false };
+    } catch (e) { if (e instanceof Blocked) throw e; throw new Blocked('FEED_DESCRIPTION_UNSUPPORTED'); }
+  }
+  async fetchSnapshot(now: number): Promise<Snapshot> {
+    const response = await this.request(ALERT_URL, now);
     try {
       const data = snapshotSchema.parse(JSON.parse(await readBounded(response, 65536)));
       requireThat(Date.parse(data.generatedAt) <= now + 300000 && now - Date.parse(data.generatedAt) < 300000, 'FEED_CLOCK_UNVERIFIED');

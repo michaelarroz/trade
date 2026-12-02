@@ -41,7 +41,7 @@ export type Config = z.infer<typeof configSchema>;
 export const defaultConfig: Config = {
   schemaVersion: 1, revision: 1, mode: 'SIMULATION', liveEnabled: false,
   strategy: 'infolytics-overnight-v1', paused: true, broker: 'tradier', environment: 'sandbox',
-  accountId: null, strategySettings: { quantities: { SPX: 0, RUT: 0 }, supportedLevels: ['Level 1', 'Level 2'],
+  accountId: null, strategySettings: { quantities: { SPX: 0, RUT: 0 }, supportedLevels: ['Level 1', 'Level 2', 'Level 3', 'Level 4'],
   pricing: { kind: 'UNSET' }, timing: null, risk: null },
 };
 export class Blocked extends Error {

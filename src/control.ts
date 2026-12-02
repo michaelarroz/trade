@@ -6,7 +6,7 @@ import { strategyRegistry } from './strategies/registry.js';
 
 export const commandSchema = z.discriminatedUnion('command', [
   z.object({ command: z.enum(['status', 'diagnostics', 'latest-alerts', 'working-orders', 'fills', 'export', 'strategies',
-    'baseline', 'recover', 'pause', 'resume', 'upgrade', 'uninstall']) }).strict(),
+    'provider-check', 'baseline', 'recover', 'pause', 'resume', 'upgrade', 'uninstall']) }).strict(),
   z.object({ command: z.enum(['configure', 'preview']), config: configSchema, expectedRevision: z.number().int().positive() }).strict(),
   z.object({ command: z.literal('quantities'), SPX: z.number().int().min(0), RUT: z.number().int().min(0), expectedRevision: z.number().int().positive() }).strict(),
   z.object({ command: z.literal('cancel'), intentId: z.string().min(1).max(1000) }).strict(),
@@ -23,6 +23,7 @@ export function readiness() {
 }
 export async function control(engine: Coordinator, raw: unknown): Promise<unknown> {
   const command = commandSchema.parse(raw);
+  if (command.command === 'provider-check') return engine.checkProvider();
   if (command.command === 'strategies') return Object.entries(strategyRegistry).map(([id, s]) => ({ id, label: s.label, executionModes: s.executionModes }));
   if (command.command === 'configure' || command.command === 'preview') {
     if (command.command === 'preview') return { proposed: redactedConfig(command.config), readiness: readiness(),
