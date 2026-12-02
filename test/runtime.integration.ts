@@ -33,13 +33,18 @@ test('real workerd SQLite DO: auth, atomic concurrent updates, receipts, alarms 
     assert.equal(status.config.revision, 2); assert.equal(status.receipts.length, 1);
     const replay = await mf.dispatchFetch(req.url, { method: 'POST', body, headers });
     assert.equal((await replay.json() as { duplicate: boolean }).duplicate, true);
-    // Observe the alarm executing without any manual runDue/control mutation.
+    // Restart can interrupt work after its durable 120-second lease is claimed.
+    // Let that lease expire naturally; do not reset it or manually invoke runDue.
+    // CI startup/scheduling differs from local workerd, so allow 30 seconds of grace.
+    const recoveryDeadline = Date.now() + 150000;
     let observed = false;
-    for (let n = 0; n < 30; n++) {
+    while (Date.now() < recoveryDeadline) {
       const r = await command({ command: 'diagnostics' });
-      const d = await r.json() as { deadLetters: number };
-      if (d.deadLetters > 0) { observed = true; break; }
-      await new Promise(resolve => setTimeout(resolve, 100));
+      const d = await r.json() as { deadLetters: number; diagnostic: { code: string } | null };
+      if (d.deadLetters > 0) {
+        assert.equal(d.diagnostic?.code, 'FEED_SECRET_MISSING'); observed = true; break;
+      }
+      await new Promise(resolve => setTimeout(resolve, 1000));
     }
     assert.ok(observed, 'persistent alarm must execute acknowledged pending work');
   } finally { await mf.dispose(); await rm(dir, { recursive: true, force: true }); }
