@@ -2,6 +2,8 @@
 
 This is Universal Trade Agent, an independent live-capable framework controlled through an authenticated CLI. Read README.md and DISCLAIMER.md first. Explain independence, no financial advice, and the user's responsibility for their own deployment and agent changes during setup.
 
+The maintainer repository is `https://github.com/insideoptions/trade`. Use it for future code updates and publisher deployment. Members install through the public instructions API and do not require access to this private repository.
+
 The publisher app in `apps/agent-site` is a separate static Next.js instructions API for AWS Amplify with a blank homepage. It publishes versioned software, configuration schemas and guides; it never receives member configuration/credentials or executes trades. Members install via a verified API bundle without Git, then use their own runtime. Follow docs/api-install.md and docs/amplify-site.md. No login, dashboard, live broker connection, shared database, telemetry or write endpoints may be added to this publisher app without a new owner instruction. All published resources are public, even with a blank homepage.
 
 ## Guiding a member through setup
