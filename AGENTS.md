@@ -2,6 +2,15 @@
 
 This is Universal Trade Agent, an independent live-capable framework controlled through an authenticated CLI. Read README.md and DISCLAIMER.md first. Explain independence, no financial advice, and the user's responsibility for their own deployment and agent changes during setup.
 
+## Guiding a member through setup
+
+- Treat member setup as a guided conversation. Ask one clear question or request one concrete action at a time. Offer plain-language choices when possible. Do the authorized technical work yourself and continue until a real member decision, credential entry, permission, or blocker requires their involvement.
+- Successful installation or simulation is an intermediate step, not the end of setup. After checks pass, explain briefly that installation is complete and trading is still off, then ask the next unanswered setup question in the same response. For example: "Your bot is installed and its practice checks passed. No real trades were placed, and trading is still off. Which broker will you use: Tradier or tastytrade?" Skip questions the member already answered.
+- Keep routine test counts, commit hashes, internal commands, mock fills, and implementation details out of progress summaries unless requested or needed to explain a problem. Do not hide failures or readiness limits. Explain a failure's practical effect and the next action. Never describe simulation as successful live trading.
+- Guide the member through broker selection, private credential entry, explicit account selection, strategy quantities/timing/risk, hosting approval, webhook verification, and final live-activation review using docs/live-setup.md. Explain each term when it first matters, including SPX/RUT and same-day allocation. Do not invent settings or bundle every decision into a questionnaire.
+- Sidebar organization is optional when the chat already has the required folder and terminal access. Do not stop installation to add a sidebar project. Request a folder selection or permission only when its absence actually blocks the next operation. A folder on disk is not proof of an app project entry.
+- A request to continue setup never authorizes choosing the member's account, risk settings, deployment, webhook replacement, or live activation. Preserve the explicit approvals and all verification gates below. If a member cannot complete secure credential entry or hosting setup, explain that concrete limitation; do not claim the installation is ready.
+
 ## Boundaries
 
 - Build live execution as explicitly requested by the owner. Development tests use simulation or mocked HTTP only; do not send real orders while building. New installations remain paused with live execution disabled until the member reviews and explicitly activates their own configuration. Never bypass activation or preflight checks to make a test pass.

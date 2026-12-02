@@ -12,6 +12,8 @@ Start a new chat in Codex desktop or Claude Code and paste the full [member setu
 
 The agent can create the folder when it has file and terminal access. Creating or attaching a project in the app depends on its available tools; if you need to select a folder or grant access yourself, the prompt tells the agent to walk you through that step. No original owner chats or private files are needed.
 
+Setup should proceed one question at a time. After installation and practice checks, the agent should continue to the next member decision, such as selecting Tradier or tastytrade. Adding a sidebar project is optional when folder access already works. Passing practice checks does not mean live trading is configured or active; you still supply your own credentials, review settings and hosting, and explicitly approve activation.
+
 For a technical walkthrough, use [live setup](docs/live-setup.md). The agent handles installation and commands; you supply your own credentials privately and approve your settings, hosting, and live activation.
 
 ## Verify locally
