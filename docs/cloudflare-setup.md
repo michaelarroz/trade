@@ -24,7 +24,7 @@ The existing live-capable runtime supports Infolytics only. Its mobile multi-str
 
 - A coding agent with permission to create files and run terminal commands on your computer.
 - Your own Cloudflare account. Choose the Free plan if it is offered and sufficient; do not approve a paid enrollment automatically. Verify current signup and billing requirements in your own account.
-- The verified source installation from the public instructions API, or repository access if you choose Git. A private repository link does not grant access. See docs/api-install.md for installation without GitHub.
+- The verified source installation from the public instructions API, or the public [michaelarroz/trade repository](https://github.com/michaelarroz/trade) if you choose Git. No repository invitation is required. See docs/api-install.md for installation without GitHub.
 - Node.js 22.23 or newer, npm, and access to the npm registry.
 - Your own supported provider subscription/API access and broker account, when you reach connection setup. These services may charge separately.
 

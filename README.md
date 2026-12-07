@@ -8,6 +8,10 @@ An independent, agent-operated trading automation framework for personal install
 
 **Alert connections required:** automated trading uses both an authenticated alert API and a signed webhook. Every additional strategy requires both connections and an implemented, tested adapter; a URL or API key alone does not establish support.
 
+## Repositories
+
+The public bot project is [michaelarroz/trade](https://github.com/michaelarroz/trade). Anyone can read, download or fork it; changes to the original repository require maintainer permission. The separate `insideoptions/trade` repository supplies the instructions website hosted on AWS Amplify. Only its static website output is deployed; members run their own trading runtime.
+
 ## Give this to your agent
 
 Give your agent the publisher's deployed site URL and the full [member setup prompt](docs/member-agent-prompt.txt). The agent reads `/llms.txt` and `/api/v1/manifest.json`, pins a release, verifies its installer and downloads the complete application through the API. It creates a dedicated installation folder and guides setup. Members do not need Git, GitHub access, a fork or a repository clone. See [API installation](docs/api-install.md). No production instructions-site URL is assumed by this repository.

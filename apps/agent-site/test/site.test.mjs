@@ -152,9 +152,9 @@ test('public guide serves instructions and source links, never trading or member
     assert.match(visible, /Set up your/);
     assert.match(visible, /Open Source Tradebot/);
     assert.doesNotMatch(visible, /Universal Trade Agent/);
-    assert.match(visible, /private/);
+    assert.match(visible, /bot repository is public/);
     assert.match(visible, /Simulation only/);
-    assert.match(html, /https:\/\/github.com\/insideoptions\/trade/);
+    assert.match(html, /https:\/\/github.com\/michaelarroz\/trade/);
     assert.doesNotMatch(html, /<form\b|<input\b|<button\b|<iframe\b/);
     for (const [, href] of html.matchAll(/href="(\/guides\/[^"#]+)"/g)) {
       assert.equal((await fetch(origin + href)).status, 200, href);

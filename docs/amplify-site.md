@@ -2,6 +2,12 @@
 
 This is the public software/instructions publisher, not the member trading deployment. The React/Next.js app is at `apps/agent-site`. It exports static files only, with an instructions homepage and blank not-found page. There are no Server Actions, POST handlers, databases, broker calls, member sessions, forms or analytics. Agents configure the member-owned runtime through its separate authenticated CLI/API.
 
+## Repository roles
+
+Keep AWS Amplify connected to `insideoptions/trade` for the hosted instructions frontend. User-facing source links point to the public [michaelarroz/trade](https://github.com/michaelarroz/trade) bot repository. These are separate remotes: `origin` for the public project and `publisher` for the Amplify source. Publishing to one does not update the other.
+
+The current publisher build retains the runtime source as input for its verified installation bundle and schemas; Amplify serves only `apps/agent-site/out/`. The trading runtime is never executed by the publisher. Do not delete the bundle inputs or move the Amplify connection when updating public GitHub links.
+
 ## Build and verify
 
 Use Node.js 22.23+ at the repository root:
@@ -40,7 +46,7 @@ Validate after deployment: instructions at `/`; JSON 200 at `/api/v1/manifest.js
 
 | Path | Content |
 |---|---|
-| `/` | Blank HTML |
+| `/` | Instructions homepage and public bot source links |
 | `/llms.txt` | Agent discovery and trust/ownership boundaries |
 | `/.well-known/agent-instructions.json` | Discovery pointer |
 | `/api/v1/manifest.json` | Latest release, pinned URLs, checksums and requirements |
