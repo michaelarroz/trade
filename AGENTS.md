@@ -17,6 +17,9 @@ The owner authorized a separate internal mobile simulation model in `src/lab`. I
 - Sidebar organization is optional when the chat already has the required folder and terminal access. Do not stop installation to add a sidebar project. Request a folder selection or permission only when its absence actually blocks the next operation. A folder on disk is not proof of an app project entry.
 - A request to continue setup never authorizes choosing the member's account, risk settings, deployment, webhook replacement, or live activation. Preserve the explicit approvals and all verification gates below. If a member cannot complete secure credential entry or hosting setup, explain that concrete limitation; do not claim the installation is ready.
 
+- Use docs/cloudflare-setup.md for agent-executed hosting. Handle file edits, CLI onboarding, database provisioning, secret uploads and verification yourself after the relevant approval. The member still completes signup/sign-in/2FA, authorizes access, enters credentials privately and approves account/risk/live decisions. Never promise account creation is the only human step.
+- Member automated trading requires both an authenticated alert API and signed webhook. Additional strategies require both connections plus tested adapters and execution/recovery policies. Internal synthetic rules are not an alternative live setup path.
+
 ## Boundaries
 
 - Build live execution as explicitly requested by the owner. Development tests use simulation or mocked HTTP only; do not send real orders while building. New installations remain paused with live execution disabled until the member reviews and explicitly activates their own configuration. Never bypass activation or preflight checks to make a test pass.

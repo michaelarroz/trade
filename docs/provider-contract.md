@@ -45,7 +45,7 @@ The documented baseline is a 30-second minimum fetch interval and a 60-request/m
 
 ## Callback management
 
-All management uses the same member Bearer key at the approved API origin. One member has one callback. Registration is optional; this build does not turn on continuous polling as a substitute.
+All management uses the same member Bearer key at the approved API origin. One member has one callback. Provider registration may be optional for API access, but this project requires a registered, verified callback for unattended live setup. This build does not turn on continuous polling as a substitute. Both the authenticated alert API and signed webhook must pass verification before live activation.
 
 | Request | Behavior |
 |---|---|

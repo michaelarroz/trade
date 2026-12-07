@@ -4,6 +4,8 @@ This guide is for your own agent and your own installation. Read [the disclaimer
 
 Live routing exists in the code. Development tests use mocked broker responses; they cannot establish your account's permissions, quote entitlement, actual fills or hosting reliability. The setup checks below run against your own authorized integrations before activation. A successful preview does not guarantee a fill.
 
+Both an authenticated alert API and a signed webhook are required for member automated trading. Additional strategies need both connections and a tested adapter; API-only, webhook-only and natural-language-only live setup are not supported.
+
 ## 1. Install and test
 
 Give your agent the publisher's instructions-site URL and [member setup prompt](member-agent-prompt.txt). Follow [API installation](api-install.md) to download and verify a pinned source bundle into a dedicated empty folder. No Git, GitHub account or repository clone is required. If folder permissions are missing, the agent guides that step; sidebar organization is optional when access already works. An existing installation must follow the operations/update guide rather than a fresh extraction.
@@ -60,7 +62,7 @@ Tradier members use the regular **API Access** token. Its separate **AI Agent Tr
 
 ## 4. Install a permanent receiver
 
-For normal unattended use, follow [deployment.md](deployment.md) to prepare and approve your personal Cloudflare deployment. The agent can generate its configuration and run a dry run before asking you to approve deployment. Cloudflare signup, 2FA and billing choices belong to you. An open chat is not permanent hosting.
+For normal unattended use, have your agent follow [the Cloudflare walkthrough](cloudflare-setup.md) to prepare and approve your personal Cloudflare deployment. The agent can generate its configuration and run a dry run before asking you to approve deployment. Cloudflare signup, 2FA and billing choices belong to you. An open chat is not permanent hosting.
 
 Use the exact HTTPS origin returned by deployment:
 

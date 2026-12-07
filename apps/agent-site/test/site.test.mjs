@@ -47,6 +47,13 @@ test('public API workflow is read-only and keeps member control on the separate 
   for (const step of instructions.steps) {
     for (const href of [...(step.documents ?? []), ...[step.document, step.catalog].filter(Boolean)]) await bytesAt(href);
   }
+  // The agent must discover the complete, pinned hosting guide without a human finding it.
+  const hostingGuide = manifest.resources['docs/cloudflare-setup.md'];
+  assert.equal(instructions.steps.find(step => step.id === 'host').document, hostingGuide.href);
+  assert.equal(instructions.hosting.guide, hostingGuide.href);
+  assert.ok(instructions.steps.find(step => step.id === 'read').documents.includes(hostingGuide.href));
+  assert.ok((await bytesAt('/llms.txt')).toString().includes(hostingGuide.href));
+  assert.deepEqual(instructions.alertConnections.required, ['authenticated_alert_api', 'signed_webhook']);
   const strategies = JSON.parse(await bytesAt(manifest.strategies.href));
   assert.deepEqual(strategies.strategies.map(strategy => strategy.id), ['infolytics-overnight-v1']);
   const api = JSON.parse(await bytesAt(manifest.resources['openapi.json'].href));

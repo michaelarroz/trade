@@ -74,7 +74,7 @@ const strategies = {
     instructions: `${prefix}/docs/infolytics.md`, providerContract: `${prefix}/docs/provider-contract.md`,
     configurationSchema: `${prefix}/config.schema.json`,
   })),
-  extensionPolicy: 'Additional providers require tested adapters, configuration and recovery rules. An arbitrary API key is not a compatible integration.',
+  extensionPolicy: 'Every additional strategy requires both an authenticated alert API and a signed webhook, plus tested adapters, execution policies and recovery rules. An arbitrary URL or API key is not a compatible integration.',
 };
 await resource('strategies.json', json(strategies), 'application/json');
 const instructions = {
@@ -90,17 +90,33 @@ const instructions = {
     'Never bypass provider validation, baseline, signed tests or live activation checks.',
     'Use the documented REST broker adapters. This release has not integrated Tradier MCP execution.',
     'Verify applicable broker distribution/authorization requirements in docs/brokers.md before live use.'],
+  alertConnections: {
+    required: ['authenticated_alert_api', 'signed_webhook'],
+    flow: 'Verified webhook notification, then authenticated retrieval of current alert details; apply member settings and readiness checks before any order.',
+    additionalStrategies: 'Both connections and an implemented, tested adapter are required. No API-only, webhook-only or natural-language-only live setup.',
+  },
+  hosting: {
+    provider: 'Cloudflare', guide: `${prefix}/docs/cloudflare-setup.md`,
+    agentActions: ['Install and verify software', 'Prepare account-specific Worker configuration',
+      'After hosting approval, deploy Worker and SQLite Durable Object', 'Upload privately entered secrets',
+      'Register and verify signed webhook after checking existing callback', 'Verify deployed API, storage and recovery'],
+    memberActions: ['Create account and complete verification or 2FA', 'Sign in and authorize Wrangler',
+      'Privately supply provider and broker credentials', 'Review account, hosting and trading settings', 'Explicitly approve live activation'],
+    localLogin: ['npx', 'wrangler', 'login'], remoteLogin: ['npx', 'wrangler', 'login', '--device'],
+    manualDatabaseSetupRequired: false,
+    verificationScope: 'Documentation, pinned CLI inspection and local checks only. A fresh member-account deployment has not been verified.',
+  },
   steps: [
     { id: 'read', action: 'Read the pinned documents before configuring anything.',
-      documents: ['DISCLAIMER.md', 'AGENTS.md', 'docs/api-install.md', 'docs/live-setup.md', 'docs/brokers.md', 'docs/validation.md'].map(path => `${prefix}/${path}`) },
+      documents: ['DISCLAIMER.md', 'AGENTS.md', 'docs/api-install.md', 'docs/live-setup.md', 'docs/cloudflare-setup.md', 'docs/brokers.md', 'docs/validation.md'].map(path => `${prefix}/${path}`) },
     { id: 'download', action: 'Download the pinned installer and bundle. Verify SHA-256 against this release manifest before executing the installer. Inspect it first; checksums do not independently authenticate the publisher.',
       installer: resources['install.mjs'], bundle: resources['installation.json'],
       commandTemplate: ['node', 'install.mjs', '--manifest', 'SITE_ORIGIN' + prefix + '/manifest.json', '--directory', 'MEMBER_CHOSEN_EMPTY_FOLDER'] },
     { id: 'verify', action: 'In the extracted folder, install Node.js 22.23+ if needed, then run these commands. They use simulation/mock brokers. The installer has not installed dependencies or enabled trading.',
       commands: ['npm ci', 'npm run validate', 'npm run test:runtime', 'npm run demo', 'npm run cli -- setup'] },
-    { id: 'choose', action: 'Explain that installation passed and trading remains off. Ask for the supported strategy, then broker. Do not end at a technical test report.', catalog: `${prefix}/strategies.json` },
+    { id: 'choose', action: 'Explain that installation passed and trading remains off. Confirm the chosen provider supplies both an authenticated alert API and a signed webhook, check its supported adapter, then ask for the broker. Do not end at a technical test report.', catalog: `${prefix}/strategies.json` },
     { id: 'configure', action: 'Guide private credentials, explicit account and settings using the selected strategy guide and member live setup. Run commands only in the member installation.', document: `${prefix}/docs/live-setup.md` },
-    { id: 'host', action: 'Prepare the member-owned receiver, review costs and obtain deployment approval. The public Amplify site cannot receive alert webhooks or run the bot.', document: `${prefix}/docs/deployment.md` },
+    { id: 'host', action: 'Follow the full Cloudflare guide. Perform technical setup for the member: authentication handoff, prepared configuration, approved deployment, SQLite provisioning, private secret upload and deployed checks. The member must still sign in, authorize access, enter credentials privately and approve hosting; never promise account creation is their only step. The public site cannot receive alerts or run the bot.', document: `${prefix}/docs/cloudflare-setup.md` },
     { id: 'activate', action: 'Complete integration verification, baseline and current preflight. Present the exact proposal and wait for explicit member live-trading approval. An unavailable prerequisite stays blocked.', document: `${prefix}/docs/live-setup.md` },
     { id: 'operate', action: 'Use the member installation CLI or its authenticated API directly. Preserve all durable state and guards across upgrades; never overwrite an existing installation with the bootstrap installer.', document: `${prefix}/docs/operations.md` },
   ],
@@ -131,7 +147,7 @@ await emit('/api/v1/manifest.json', json(manifest));
 for (const name of ['instructions.json', 'strategies.json', 'config.schema.json', 'control.schema.json', 'alerts.schema.json', 'openapi.json']) {
   await emit(`/api/v1/${name}`, await readFile(resolve(output, `.${prefix}/${name}`)));
 }
-const llms = `# Open Source Tradebot\n\nPublic, read-only installation instructions. The homepage contains instructions and source links, never member controls.\n\nStart: /api/v1/manifest.json\nPinned release: ${prefix}/manifest.json\nSetup: ${prefix}/instructions.json\nStrategies: ${prefix}/strategies.json\nOpenAPI: ${prefix}/openapi.json\n\nResolve paths against this site's HTTPS origin. Use one pinned release throughout setup. Download verified installation files through this API; Git/GitHub is not required. No MCP server, brokerage connection, login, configuration submission, live alerts or trading runs on this site. Never send secrets, configuration or account data here. The member owns their separate runtime and approves hosting and live activation. Ask one question at a time and continue technical work until a real decision or blocker needs the member.\n`;
+const llms = `# Open Source Tradebot\n\nPublic, read-only installation instructions. The homepage contains instructions and source links, never member controls.\n\nStart: /api/v1/manifest.json\nPinned release: ${prefix}/manifest.json\nSetup: ${prefix}/instructions.json\nStrategies: ${prefix}/strategies.json\nCloudflare setup: ${prefix}/docs/cloudflare-setup.md\nOpenAPI: ${prefix}/openapi.json\n\nResolve paths against this site's HTTPS origin. Use one pinned release throughout setup. Download verified installation files through this API; Git/GitHub is not required. Member automated trading requires both an authenticated alert API and a signed webhook, plus a tested provider adapter. Follow the pinned Cloudflare setup guide for agent-executed hosting; account authorization, private credentials and owner decisions still require the member. No MCP server, brokerage connection, login, configuration submission, live alerts or trading runs on this site. Never send secrets, configuration or account data here. The member owns their separate runtime and approves hosting and live activation. Ask one question at a time and continue technical work until a real decision or blocker needs the member.\n`;
 await emit('/llms.txt', llms);
 await emit('/robots.txt', 'User-agent: *\nAllow: /llms.txt\nAllow: /api/v1/\nAllow: /.well-known/agent-instructions.json\nDisallow: /\n');
 await emit('/.well-known/agent-instructions.json', json({ apiVersion: 1, manifest: '/api/v1/manifest.json', readOnly: true }));
