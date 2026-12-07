@@ -1,10 +1,12 @@
 # Agent operating instructions
 
-This is Universal Trade Agent, an independent live-capable framework controlled through an authenticated CLI. Read README.md and DISCLAIMER.md first. Explain independence, no financial advice, and the user's responsibility for their own deployment and agent changes during setup.
+This is Open Source Tradebot, an independent live-capable framework controlled through an authenticated CLI. Read README.md and DISCLAIMER.md first. Explain independence, no financial advice, and the user's responsibility for their own deployment and agent changes during setup.
 
 The maintainer repository is `https://github.com/insideoptions/trade`. Use it for future code updates and publisher deployment. Members install through the public instructions API and do not require access to this private repository.
 
-The publisher app in `apps/agent-site` is a separate static Next.js instructions API for AWS Amplify with a blank homepage. It publishes versioned software, configuration schemas and guides; it never receives member configuration/credentials or executes trades. Members install via a verified API bundle without Git, then use their own runtime. Follow docs/api-install.md and docs/amplify-site.md. No login, dashboard, live broker connection, shared database, telemetry or write endpoints may be added to this publisher app without a new owner instruction. All published resources are public, even with a blank homepage.
+The publisher app in `apps/agent-site` is a separate static Next.js instructions website and API for AWS Amplify. Its homepage provides setup instructions and source links, as the owner requested. It publishes versioned software, configuration schemas and guides; it never receives member configuration/credentials or executes trades. Members install via a verified API bundle without Git, then use their own runtime. Follow docs/api-install.md and docs/amplify-site.md. No login, dashboard, live broker connection, shared database, telemetry or write endpoints may be added to this publisher app without a new owner instruction. All published resources are public.
+
+The owner authorized a separate internal mobile simulation model in `src/lab`. It has its own Worker template, SQLite storage and authentication, with no broker transport, real credentials or live activation. It tests simultaneous saved stock/ETF/long-option rules and shared simulated purchase-cost limits. Do not connect it to production accounts or describe its modeled fills as broker fills. Use docs/internal-model.md. Do not merge its database or public deployment with the publisher or live runtime.
 
 ## Guiding a member through setup
 
@@ -19,7 +21,7 @@ The publisher app in `apps/agent-site` is a separate static Next.js instructions
 
 - Build live execution as explicitly requested by the owner. Development tests use simulation or mocked HTTP only; do not send real orders while building. New installations remain paused with live execution disabled until the member reviews and explicitly activates their own configuration. Never bypass activation or preflight checks to make a test pass.
 - Work only in this repository. Other apps, provider infrastructure, chats and private owner files are not member dependencies.
-- Infolytics is the only current strategy. Its settings and execution rules are strategy-specific: Tradier MARKET only; tastytrade LADDER only. Future strategies require their own approved, tested policies. Do not add placeholder strategies.
+- Infolytics is the only live-capable strategy. Its settings and execution rules are strategy-specific: Tradier MARKET only; tastytrade LADDER only. Custom rules in the internal simulation model are not live integrations. Future live strategies require their own approved, tested policies. Do not add placeholder strategies to the live registry.
 - Defaults: paused, zero SPX/RUT quantities, no account, unconfigured pricing/timing/risk. Do not choose live settings for a member.
 - No arbitrary-order control tool, automatic exits, martingale, speculative rules, shared accounts or third-party messages.
 - Never collect secrets in chat or command arguments. Use the CLI private prompt or the hosting platform's secure input. Never print tokens, provider response errors, or full account IDs in ordinary output.

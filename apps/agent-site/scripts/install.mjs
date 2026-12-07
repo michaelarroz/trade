@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const roots = new Set(['package.json', 'package-lock.json', 'tsconfig.json', 'wrangler.jsonc',
+const roots = new Set(['package.json', 'package-lock.json', 'tsconfig.json', 'wrangler.jsonc', 'wrangler.lab.jsonc',
   'config.schema.json', 'config.example.json', 'README.md', 'AGENTS.md', 'CLAUDE.md',
   'DISCLAIMER.md', 'SECURITY.md', 'LICENSE', '.gitignore']);
 
@@ -16,7 +16,7 @@ export function validateBundle(bundle) {
     if (typeof file.path !== 'string' || file.path.length > 250 ||
         !/^[A-Za-z0-9_./-]+$/.test(file.path) || file.path.startsWith('/') ||
         file.path.split('/').some(part => !part || part === '.' || part === '..') ||
-        (!roots.has(file.path) && !/^(src|scripts|test|fixtures|docs)\/[A-Za-z0-9_-][A-Za-z0-9_./-]*\.(ts|mjs|md|json|txt)$/.test(file.path)) ||
+        (!roots.has(file.path) && !/^(src|scripts|test|fixtures|docs)\/[A-Za-z0-9_-][A-Za-z0-9_./-]*\.(tsx?|css|mjs|md|json|txt)$/.test(file.path)) ||
         file.path.split('/').slice(0, -1).some(part => part.startsWith('.')) ||
         seen.has(file.path.toLowerCase())) throw new Error('UNSAFE_OR_DUPLICATE_PATH');
     seen.add(file.path.toLowerCase());

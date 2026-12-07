@@ -11,3 +11,4 @@ const worker = await readFile('dist/worker.mjs');
 await writeFile('dist/build-report.json', JSON.stringify({ workerBytes: worker.length, gzipBytes: gzipSync(worker).length,
   inputs: Object.keys(result.metafile.inputs).length, liveExecutionAvailable: true, liveEnabledByDefault: false }, null, 2) + '\n');
 console.log('Built live-capable Worker and CLI; explicit member activation is required.');
+await import('./lab-build.mjs');

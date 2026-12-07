@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "universal-trade-agent-simulation",
+  "main": "src/lab/worker.ts",
+  "compatibility_date": "2026-07-01",
+  "workers_dev": false,
+  "assets": { "directory": "dist/lab-ui", "binding": "ASSETS", "run_worker_first": true },
+  "durable_objects": { "bindings": [{ "name": "LAB", "class_name": "SimulationLabObject" }] },
+  "migrations": [{ "tag": "lab-v1", "new_sqlite_classes": ["SimulationLabObject"] }],
+  "observability": { "enabled": false }
+}

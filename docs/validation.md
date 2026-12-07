@@ -67,9 +67,9 @@ The market simulation's full-wing reserve is an estimate, not a guaranteed marke
 
 ## Public instructions API — December 2, 2026
 
-The separate Next.js publisher exports a blank homepage and static, read-only instructions, schemas and a complete versioned installation bundle. The existing trading runtime is unchanged. Members do not need Git or GitHub for installation. The publisher does not configure accounts, receive alert callbacks, store member settings or execute trades.
+The separate Next.js publisher exports an instructions homepage and static, read-only instructions, schemas and a complete versioned installation bundle. The existing trading runtime is unchanged. Members do not need Git or GitHub for installation. The publisher does not configure accounts, receive alert callbacks, store member settings or execute trades.
 
-Local verification covers six publisher tests: published checksums and source consistency; read-only API boundaries; tampered and unsafe bundle rejection; empty-folder installation and overwrite/symlink rejection; HTTPS origin/hash/release checks; and exported blank HTML/JSON routing through a local preview server. A fresh extracted bundle, outside the source repository with no Git metadata, also passes locked dependency installation, all 67 deterministic tests, both runtime integration tests, the build, secret scan and synthetic demo. This catches missing installation files that source-checkout tests cannot detect. No real broker orders or new provider connections are involved.
+Local verification covers six publisher tests: published checksums and source consistency; read-only API boundaries; tampered and unsafe bundle rejection; empty-folder installation and overwrite/symlink rejection; HTTPS origin/hash/release checks; and exported instructional HTML/JSON routing through a local preview server. A fresh extracted bundle, outside the source repository with no Git metadata, also passes locked dependency installation, the deterministic and runtime integration tests, the build, secret scan and synthetic demo. This catches missing installation files that source-checkout tests cannot detect. No real broker orders or new provider connections are involved.
 
 Reproduce the publisher checks from the maintainer repository:
 
@@ -82,3 +82,13 @@ npm audit --prefix apps/agent-site --audit-level=high
 ```
 
 Amplify build configuration and static output are prepared; no Amplify deployment or public HTTPS installation has been verified. Local preview routing does not prove AWS headers, MIME types, redirects or missing-path behavior. Follow docs/amplify-site.md for deployment and post-deployment checks. Broker distribution/authorization requirements in docs/brokers.md remain external prerequisites; software tests do not establish those permissions.
+
+## Instructions homepage and internal model — December 6, 2026
+
+The public homepage now contains a setup guide, source links, independence/responsibility statements and explicit readiness limits. Publisher tests check those links and reject model API routes as well as trading endpoints. Members without repository access can still obtain the verified source bundle. The bundle includes the separate model's source, assets and deployment template; it excludes the publisher app, private state and built artifacts.
+
+The new model tests cover concurrent shared reservations across multiple strategies/events, deterministic priority, strict simulation-only schemas, revision conflicts, restart-persistent receipts/source guards, replay conflicts, consumed paused events, option multipliers/expiry, stale input, HMAC body/timestamp verification, origin checks, authenticated cookies, session expiration/rotation/logout and denied live commands. A separate workerd integration test verifies SQLite transactions and persistence across an actual runtime restart. Existing live-engine tests remain in place and use mocked HTTP only.
+
+The model assumes synthetic prices and immediate full fills. It does not test real broker liquidity, fees, calendars, partial fills, order replacement or cancellation. It is buy-only stock/ETF/long-option practice, not evidence of additional live instrument support. No central member service, cloud deployment, live order or new broker connection was created by this work.
+
+Use `npm run validate`, `npm run test:runtime`, `npm run deploy:check`, `npm run lab:deploy:check`, the publisher checks above, and `npm run demo`. Run `npm run lab:dev` for the separate local interface. Review it on mobile and desktop, including saved rules and Activity; do not interpret a synthetic receipt as a real fill. Local checks do not establish Cloudflare Free capacity or production hosting behavior.

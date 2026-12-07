@@ -1,6 +1,6 @@
-# Universal Trade Agent
+# Open Source Tradebot
 
-An independent, agent-operated trading automation framework for personal installations. Configure it through Codex or Claude Code and an authenticated CLI. A separate React/Next.js publisher app provides public installation and configuration resources for agents, with an intentionally blank homepage. There is no member dashboard, shared trading account, or paid LLM runtime dependency.
+An independent, agent-operated trading automation framework for personal installations. Configure it through Codex or Claude Code and an authenticated CLI. A separate React/Next.js publisher app provides public installation and configuration resources for agents, with a readable setup guide and source links. A separate mobile simulation model supports internal testing. There is no shared trading account or paid LLM runtime dependency.
 
 **Live broker routing is implemented for the Infolytics strategy: Tradier market orders and tastytrade step-down credit orders.** New installations start paused in simulation. A member selects LIVE mode, configures their own production account, passes current preflight checks, and explicitly approves activation. Editing `liveEnabled` is not an activation method.
 
@@ -20,7 +20,13 @@ For a technical walkthrough, use [live setup](docs/live-setup.md). The agent han
 
 The Next.js app at `apps/agent-site` is ready to build as a static AWS Amplify deployment. Use `npm ci`, `npm ci --prefix apps/agent-site`, `npm run site:build`, and `npm run site:test`. The root `amplify.yml` publishes only `apps/agent-site/out`. Follow [Amplify setup](docs/amplify-site.md) for static hosting, headers, endpoint verification and the member handoff prompt. Actual AWS deployment requires the owner's account and approval.
 
-The public site distributes instructions, schemas and a versioned installation bundle. It has no broker credentials, member database, live alert receiver, trading runtime or configuration-write API. Members' agents configure their separate installations directly. The publisher homepage is blank; its static resources remain publicly readable. Hosting providers may retain request metadata.
+The public site distributes instructions, schemas and a versioned installation bundle. It has no broker credentials, member database, live alert receiver, trading runtime or configuration-write API. Members' agents configure their separate installations directly. The publisher homepage contains instructions and source links; its static resources remain publicly readable. Hosting providers may retain request metadata.
+
+## Internal working model
+
+Run `npm run lab:dev` and open `http://127.0.0.1:8790` to test the separate mobile simulation interface. It saves multiple stock/ETF/long-option rules, processes synthetic webhook events, enforces shared simulated limits and keeps durable receipts. It uses its own SQLite database and has no broker transport or live activation. The examples are synthetic, not recommendations. Read [internal model](docs/internal-model.md) for its API, limitations and separate Cloudflare deployment procedure.
+
+This is not a released multi-strategy live dashboard. The existing live-capable Infolytics runtime still uses the CLI and its original broker-specific policies. Additional live strategies, instruments and mobile controls require further broker lifecycle and shared-account risk work. No live orders or cloud deployment are part of local model testing.
 
 ## Verify locally
 
@@ -52,7 +58,7 @@ The tests and demo use synthetic evidence and mocked HTTP, including tests of th
 | Guide | Purpose |
 |---|---|
 | [API installation](docs/api-install.md) | Agent setup without Git or GitHub |
-| [Amplify instructions site](docs/amplify-site.md) | Publish the blank-homepage Next.js app and static API |
+| [Amplify instructions site](docs/amplify-site.md) | Publish the Next.js instructions website and static API |
 | [Live setup](docs/live-setup.md) | Member-controlled path from installation to live activation |
 | [Member agent prompt](docs/member-agent-prompt.txt) | Copy/paste instructions for a nontechnical member |
 | [Basic setup](docs/setup.md) | Local service, secrets, configuration and commands |
@@ -60,6 +66,8 @@ The tests and demo use synthetic evidence and mocked HTTP, including tests of th
 | [Provider contract](docs/provider-contract.md) | Authorized API and signed webhook protocol |
 | [Brokers](docs/brokers.md) | Broker authentication, execution and recovery boundaries |
 | [Deployment](docs/deployment.md) | Personal Worker, secrets and operating limits |
+| [Cloudflare walkthrough](docs/cloudflare-setup.md) | Complete member-owned setup sequence, from download to verification |
+| [Internal model](docs/internal-model.md) | Separate mobile simulation, saved rules and signed synthetic webhooks |
 | [Operations](docs/operations.md) | Pause, recovery, backups, upgrades and removal |
 | [Architecture](docs/architecture.md) | Modules, persistence and extension boundaries |
 | [Validation](docs/validation.md) | Tests and external validation still required |

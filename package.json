@@ -21,18 +21,28 @@
     "resource-check": "node --import tsx scripts/resource-check.ts",
     "config-artifacts": "node --import tsx scripts/config-artifacts.ts",
     "site:build": "npm --prefix apps/agent-site run build",
-    "site:test": "npm --prefix apps/agent-site test"
+    "site:test": "npm --prefix apps/agent-site test",
+    "lab:build": "node scripts/lab-build.mjs",
+    "lab:dev": "npm run lab:build && node --import tsx scripts/lab-serve.ts",
+    "lab:deploy:check": "npm run lab:build && wrangler deploy --config wrangler.lab.jsonc --dry-run --outdir dist/lab-dry-run"
   },
   "dependencies": {
+    "konsta": "5.6.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
     "@types/node": "22.19.15",
-    "typescript": "5.9.3",
-    "tsx": "4.22.4",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
     "esbuild": "0.25.12",
-    "wrangler": "4.169.1",
-    "miniflare": "4.20260730.0"
+    "miniflare": "4.20260730.0",
+    "tailwindcss": "4.3.5",
+    "tsx": "4.22.4",
+    "typescript": "5.9.3",
+    "wrangler": "4.169.1"
   },
   "overrides": {
     "undici": "7.30.1",

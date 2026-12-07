@@ -13,7 +13,7 @@ const root = resolve(app, '../..');
 const output = resolve(app, 'public');
 const hash = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
-const rootFiles = ['package.json', 'package-lock.json', 'tsconfig.json', 'wrangler.jsonc',
+const rootFiles = ['package.json', 'package-lock.json', 'tsconfig.json', 'wrangler.jsonc', 'wrangler.lab.jsonc',
   'config.schema.json', 'config.example.json', 'README.md', 'AGENTS.md', 'CLAUDE.md',
   'DISCLAIMER.md', 'SECURITY.md', 'LICENSE', '.gitignore'];
 const sourcePaths = [...rootFiles];
@@ -22,7 +22,7 @@ async function collect(directory: string) {
     const path = `${directory}/${item.name}`;
     if (item.isSymbolicLink() || item.name.startsWith('.')) throw new Error(`Unexpected publish input: ${path}`);
     if (item.isDirectory()) await collect(path);
-    else if (/\.(ts|mjs|md|json|txt)$/.test(item.name)) sourcePaths.push(path);
+    else if (/\.(tsx?|css|mjs|md|json|txt)$/.test(item.name)) sourcePaths.push(path);
     else throw new Error(`Unexpected publish input: ${path}`);
   }
 }
@@ -55,6 +55,10 @@ async function resource(name: string, contents: string | Uint8Array, mediaType: 
 }
 for (const file of files.filter(file => /^(docs\/|README\.md$|AGENTS\.md$|CLAUDE\.md$|DISCLAIMER\.md$|SECURITY\.md$|LICENSE$|config\.)/.test(file.path))) {
   await resource(file.path, Buffer.from(file.data, 'base64'), file.path.endsWith('.json') ? 'application/json' : 'text/plain; charset=utf-8');
+  // Human-readable links track the latest release; agents still pin manifest resources.
+  if (file.path.startsWith('docs/') || ['DISCLAIMER.md', 'LICENSE'].includes(file.path)) {
+    await emit(`/guides/${file.path.replace(/^docs\//, '')}`, Buffer.from(file.data, 'base64'));
+  }
 }
 await resource('control.schema.json', json(z.toJSONSchema(commandSchema)), 'application/json');
 await resource('alerts.schema.json', json(z.toJSONSchema(snapshotSchema)), 'application/json');
@@ -110,7 +114,7 @@ const paths = Object.fromEntries(['manifest', 'instructions', 'strategies', 'con
   `/api/v1/${name}.json`, { get: { operationId: name.replaceAll('.', '_'), summary: `Read ${name}; no credentials or member data accepted`,
     responses: { '200': { description: 'Public static JSON resource', content: { 'application/json': { schema: { type: 'object' } } } } } } },
 ]));
-await resource('openapi.json', json({ openapi: '3.1.0', info: { title: 'Universal Trade Agent instructions API', version: '1.0.0',
+await resource('openapi.json', json({ openapi: '3.1.0', info: { title: 'Open Source Tradebot instructions API', version: '1.0.0',
   description: 'Static GET resources only. Not the member trading API, a webhook receiver, or an MCP endpoint. Resolve root-relative URLs against the trusted site origin.' },
   paths, security: [] }), 'application/json');
 const manifest = {
@@ -127,7 +131,7 @@ await emit('/api/v1/manifest.json', json(manifest));
 for (const name of ['instructions.json', 'strategies.json', 'config.schema.json', 'control.schema.json', 'alerts.schema.json', 'openapi.json']) {
   await emit(`/api/v1/${name}`, await readFile(resolve(output, `.${prefix}/${name}`)));
 }
-const llms = `# Universal Trade Agent\n\nPublic, read-only installation instructions. The homepage is intentionally blank.\n\nStart: /api/v1/manifest.json\nPinned release: ${prefix}/manifest.json\nSetup: ${prefix}/instructions.json\nStrategies: ${prefix}/strategies.json\nOpenAPI: ${prefix}/openapi.json\n\nResolve paths against this site's HTTPS origin. Use one pinned release throughout setup. Download verified installation files through this API; Git/GitHub is not required. No MCP server, brokerage connection, login, configuration submission, live alerts or trading runs on this site. Never send secrets, configuration or account data here. The member owns their separate runtime and approves hosting and live activation. Ask one question at a time and continue technical work until a real decision or blocker needs the member.\n`;
+const llms = `# Open Source Tradebot\n\nPublic, read-only installation instructions. The homepage contains instructions and source links, never member controls.\n\nStart: /api/v1/manifest.json\nPinned release: ${prefix}/manifest.json\nSetup: ${prefix}/instructions.json\nStrategies: ${prefix}/strategies.json\nOpenAPI: ${prefix}/openapi.json\n\nResolve paths against this site's HTTPS origin. Use one pinned release throughout setup. Download verified installation files through this API; Git/GitHub is not required. No MCP server, brokerage connection, login, configuration submission, live alerts or trading runs on this site. Never send secrets, configuration or account data here. The member owns their separate runtime and approves hosting and live activation. Ask one question at a time and continue technical work until a real decision or blocker needs the member.\n`;
 await emit('/llms.txt', llms);
 await emit('/robots.txt', 'User-agent: *\nAllow: /llms.txt\nAllow: /api/v1/\nAllow: /.well-known/agent-instructions.json\nDisallow: /\n');
 await emit('/.well-known/agent-instructions.json', json({ apiVersion: 1, manifest: '/api/v1/manifest.json', readOnly: true }));

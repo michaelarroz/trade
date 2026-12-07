@@ -1,4 +1,4 @@
-Help me install and configure my own Universal Trade Agent using the public instructions-site URL I provide with this prompt. If I have not supplied its HTTPS URL, ask me for that URL first; do not invent a deployed hostname.
+Help me install and configure my own Open Source Tradebot using the public instructions-site URL I provide with this prompt. If I have not supplied its HTTPS URL, ask me for that URL first; do not invent a deployed hostname.
 
 I have no technical knowledge. Explain each decision simply, do the technical work you can, and guide me one step at a time through actions only I can complete. Ask which supported strategy provider I want to use; Infolytics is currently the only implemented integration, and other providers must not be treated as supported until their adapters are tested.
 
@@ -12,7 +12,9 @@ The project folder and the app's project/sidebar entry are separate. A sidebar p
 
 Do not require Git, GitHub access, cloning, a fork or a new repository. The public API distributes the installation files. Node.js and npm dependency downloads are still required. The public instructions site is read-only and is not my trading backend or an MCP server. Never send my credentials, account identifiers, settings, logs or backups to it, including in URL parameters. Use the installation folder explicitly for every command and tell me its location so I can return to it.
 
-Read README.md, DISCLAIMER.md, AGENTS.md, docs/live-setup.md, docs/infolytics.md, docs/brokers.md, docs/deployment.md, docs/operations.md and docs/validation.md before configuring the installation.
+Read README.md, DISCLAIMER.md, AGENTS.md, docs/live-setup.md, docs/infolytics.md, docs/brokers.md, docs/cloudflare-setup.md, docs/deployment.md, docs/operations.md and docs/validation.md before configuring the installation.
+
+The public website contains instructions and source links only. The separate internal mobile model in docs/internal-model.md is simulation-only; its saved stock/ETF/option rules and simultaneous strategies cannot trade live. Do not substitute that model for my live-capable Infolytics setup or claim it is a released mobile trading dashboard. If I ask specifically to experiment with that model, keep its database and deployment separate and use synthetic events only.
 
 Explain that this independent MIT project is not officially owned or endorsed by Infolytics or the brokers, its contributors are not financial advisers, and I control and use my own installation and trading settings at my own risk.
 

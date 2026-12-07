@@ -2,7 +2,9 @@
 
 The CLI helps an agent operate deterministic code. No frontend or online LLM inference is required for execution or recovery. Every installation has one member, persistent state, provider credentials and broker connection.
 
-The separate publisher app at `apps/agent-site` is a static React/Next.js instructions API for AWS Amplify. Its homepage is blank. It distributes versioned schemas, instructions and a checksum-verified installation bundle without requiring member Git access. It imports validators only during build and has no deployed trading runtime, database, broker credentials or member configuration endpoints. Agents apply settings directly to member-owned installations. See [API installation](api-install.md) and [publisher deployment](amplify-site.md).
+The separate publisher app at `apps/agent-site` is a static React/Next.js instructions API for AWS Amplify. Its homepage contains instructions and source links. It distributes versioned schemas, instructions and a checksum-verified installation bundle without requiring member Git access. It imports validators only during build and has no deployed trading runtime, database, broker credentials or member configuration endpoints. Agents apply settings directly to member-owned installations. See [API installation](api-install.md) and [publisher deployment](amplify-site.md).
+
+The internal model in `src/lab` is a third, isolated surface: a React mobile interface and simulation-only Worker/SQLite service. It uses a separate `SimulationLabObject`, separate access/signing keys, separate database and `wrangler.lab.jsonc`. Neither the publisher nor the live coordinator routes to its API. Its validated declarative rules and atomic simulated purchase reservations are not live broker risk models. No model configuration can activate or mutate the Infolytics runtime. See [internal model](internal-model.md).
 
 | Layer | Files | Responsibility |
 |---|---|---|

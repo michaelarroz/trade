@@ -266,7 +266,7 @@
     "strategySettings"
   ],
   "additionalProperties": false,
-  "title": "Universal Trade Agent configuration v1",
+  "title": "Open Source Tradebot configuration v1",
   "description": "Infolytics strategySettings only. Cross-field timing/pricing rules are additionally enforced at runtime.",
   "allOf": [
     {

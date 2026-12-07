@@ -6,7 +6,7 @@ async function walk(dir) {
     const path = join(dir, entry.name);
     if (path === 'scripts/lint.mjs') continue;
     if (entry.isDirectory()) { await walk(path); continue; }
-    if (!/\.(ts|mjs)$/.test(path)) continue;
+    if (!/\.(tsx?|mjs)$/.test(path)) continue;
     const source = await readFile(path, 'utf8');
     if (/\bas any\b|@ts-ignore|@ts-nocheck|[ \t]+$/m.test(source)) { console.error(`Lint violation: ${path}`); errors++; }
   }

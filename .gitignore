@@ -15,3 +15,4 @@ coverage/
 out/
 *.tsbuildinfo
 apps/agent-site/public/
+.impeccable/

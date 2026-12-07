@@ -1,6 +1,6 @@
 # Publisher instructions site on AWS Amplify
 
-This is the public software/instructions publisher, not the member trading deployment. The React/Next.js app is at `apps/agent-site`. It exports static files only, with a blank homepage and blank not-found page. There are no Server Actions, POST handlers, databases, broker calls, member sessions, forms or analytics. Agents configure the member-owned runtime through its separate authenticated CLI/API.
+This is the public software/instructions publisher, not the member trading deployment. The React/Next.js app is at `apps/agent-site`. It exports static files only, with an instructions homepage and blank not-found page. There are no Server Actions, POST handlers, databases, broker calls, member sessions, forms or analytics. Agents configure the member-owned runtime through its separate authenticated CLI/API.
 
 ## Build and verify
 
@@ -30,11 +30,11 @@ When the owner explicitly authorizes deployment:
 1. Connect the `insideoptions/trade` repository and the intended branch in Amplify. Choose the monorepo folder `apps/agent-site`; confirm `AMPLIFY_MONOREPO_APP_ROOT=apps/agent-site`. The repository can remain private; authorize Amplify to read it. Members use the public instructions site and do not need repository access.
 2. Use the checked-in `amplify.yml`. Set `NEXT_TELEMETRY_DISABLED=1` in build environment variables. Never add member/provider/broker credentials or a member `CONTROL_TOKEN` to this app. Choose the AWS account/region and review hosting/build costs with the owner; do not assume free hosting.
 3. Ensure the platform is static `WEB`, and the artifact is **out**, not `.next`. If automatic framework detection selects SSR, correct that before deployment. The complete prebuilt `out` artifact can alternatively be deployed as a static Amplify app without connecting Git; members never use Git in either case.
-4. Apply the checked-in `customHttp.yml` headers. Monorepo header configuration must be checked in Amplify's custom headers settings. Do not add an SPA catch-all rewrite to `/index.html`: missing JSON/release paths must stay 404, not return the blank homepage with 200. Preserve `.well-known` files and native JSON/JavaScript MIME types.
-5. Keep public access to the static GET resources. A blank homepage and robots exclusion do not authenticate users or prevent browsers from reading the files. The site is intentionally public; do not put private data anywhere in its artifact. The service offers read-only HTTP resources, not MCP tool calls; do not advertise `/mcp` or invent OAuth for it.
+4. Apply the checked-in `customHttp.yml` headers. Monorepo header configuration must be checked in Amplify's custom headers settings. Do not add an SPA catch-all rewrite to `/index.html`: missing JSON/release paths must stay 404, not return the homepage with 200. Preserve `.well-known` files and native JSON/JavaScript MIME types.
+5. Keep public access to the static GET resources. Robots exclusion and the absence of login do not authenticate users or prevent browsers from reading the files. The site is intentionally public; do not put private data anywhere in its artifact. The service offers read-only HTTP resources, not MCP tool calls; do not advertise `/mcp` or invent OAuth for it.
 6. Review ordinary hosting access logs and retention. Application code collects no member data, but AWS/CDN request metadata may exist. Avoid third-party analytics and do not solicit account information in query strings.
 
-Validate after deployment: blank `/`; JSON 200 at `/api/v1/manifest.json`; all pinned resource checksums match; `/control`, `/webhooks/trade-alerts`, `/mcp` and unknown resource paths are absent. Requests must never return member/account data. Test fresh API installation using the HTTPS URL in an empty member-controlled development folder and keep it in simulation. This local build does not establish that Amplify has been configured or deployed.
+Validate after deployment: instructions at `/`; JSON 200 at `/api/v1/manifest.json`; all pinned resource checksums match; `/control`, `/webhooks/trade-alerts`, `/mcp` and unknown resource paths are absent. Requests must never return member/account data. Test fresh API installation using the HTTPS URL in an empty member-controlled development folder and keep it in simulation. This local build does not establish that Amplify has been configured or deployed.
 
 ## Public endpoints
 

@@ -132,7 +132,7 @@ test('network installer uses pinned same-origin HTTPS artifacts, verifies hash a
   } finally { await rm(temporary, { recursive: true, force: true }); }
 });
 
-test('static export serves a blank homepage and JSON resources, not trading or write endpoints', async () => {
+test('public guide serves instructions and source links, never trading or member controls', async () => {
   const server = createPreviewServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -142,14 +142,22 @@ test('static export serves a blank homepage and JSON resources, not trading or w
     const html = await page.text();
     const body = html.match(/<body[^>]*>([\s\S]*?)<\/body>/)?.[1] ?? 'BODY_MISSING';
     const visible = body.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '').replace(/<[^>]*>/g, '').trim();
-    assert.equal(visible, '');
+    assert.match(visible, /Set up your/);
+    assert.match(visible, /Open Source Tradebot/);
+    assert.doesNotMatch(visible, /Universal Trade Agent/);
+    assert.match(visible, /private/);
+    assert.match(visible, /Simulation only/);
+    assert.match(html, /https:\/\/github.com\/insideoptions\/trade/);
     assert.doesNotMatch(html, /<form\b|<input\b|<button\b|<iframe\b/);
+    for (const [, href] of html.matchAll(/href="(\/guides\/[^"#]+)"/g)) {
+      assert.equal((await fetch(origin + href)).status, 200, href);
+    }
     const discovery = await fetch(`${origin}/llms.txt`);
     assert.match(await discovery.text(), /api\/v1\/manifest.json/);
     const api = await fetch(`${origin}/api/v1/manifest.json`);
     assert.match(api.headers.get('content-type'), /application\/json/);
     assert.equal((await api.json()).releaseId, manifest.releaseId);
-    for (const path of ['/control', '/webhooks/trade-alerts', '/mcp', '/api/v1/unknown.json']) {
+    for (const path of ['/control', '/webhooks/trade-alerts', '/mcp', '/api/v1/unknown.json', '/api/lab/state', '/api/lab/login', '/app.js']) {
       assert.equal((await fetch(origin + path)).status, 404, path);
     }
     assert.equal((await fetch(origin + '/api/v1/manifest.json', { method: 'POST', body: '{}' })).status, 405);

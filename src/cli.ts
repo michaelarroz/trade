@@ -93,7 +93,7 @@ async function webhook(action: string, args: string[], secret: Record<string, st
 async function main() {
   const [cmd = 'help', ...args] = process.argv.slice(2).filter(v => v !== '--json');
   if (cmd === 'help') {
-    out({ name: 'Universal Trade Agent', mode: 'SIMULATION', commands: [
+    out({ name: 'Open Source Tradebot', mode: 'SIMULATION', commands: [
       'setup', 'secret NAME', 'serve', 'select-mode live|simulation', 'deployment-plan WORKER_NAME', 'upload-secrets --confirm', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'select-strategy infolytics-overnight-v1',
       'select-broker tradier|tastytrade sandbox|production ACCOUNT_ID', 'connections',
       'preview CONFIG.json', 'configure CONFIG.json', 'quantities SPX RUT REVISION', 'pause', 'resume',

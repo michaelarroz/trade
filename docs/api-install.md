@@ -1,6 +1,6 @@
 # Install through the public instructions API
 
-The publisher's site is a static Next.js application on AWS Amplify. Its homepage is intentionally blank. Agents start at `/llms.txt` or `/api/v1/manifest.json`. No member Git installation, GitHub account or repository clone is required. Node.js 22.23+ and access to the npm registry are still required to install the locked software dependencies.
+The publisher's site is a static Next.js application on AWS Amplify. Its homepage provides instructions and source links; it has no member configuration forms. Agents start at `/llms.txt` or `/api/v1/manifest.json`. No member Git installation, GitHub account or repository clone is required. Node.js 22.23+ and access to the npm registry are still required to install the locked software dependencies.
 
 This public API publishes software and instructions only. It is not an MCP server, configuration submission endpoint, broker proxy, webhook receiver or trading service. Never send credentials, account identifiers, configuration, logs or backups to it, including in URL parameters. The separate provider API authenticates alert subscriptions; the separate member backend owns execution and durable state. The instructions site has no application database, login, analytics or runtime collection code. Hosting infrastructure may retain ordinary request metadata; do not promise that no network logs exist.
 

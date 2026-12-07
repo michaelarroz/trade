@@ -2,7 +2,7 @@
 
 For live auto-trading, follow [live-setup.md](live-setup.md). This page also documents local verification and the shared CLI.
 
-Universal Trade Agent is an independent project, not an official product of any strategy provider or broker. We are not financial advisers. You control your own agent, installation, settings and trading decisions, and use the code and instructions at your own risk. Read [the disclaimer](../DISCLAIMER.md) before proceeding. The code is provided under the [MIT License](../LICENSE).
+Open Source Tradebot is an independent project, not an official product of any strategy provider or broker. We are not financial advisers. You control your own agent, installation, settings and trading decisions, and use the code and instructions at your own risk. Read [the disclaimer](../DISCLAIMER.md) before proceeding. The code is provided under the [MIT License](../LICENSE).
 
 ## 1. Verify the release locally
 
