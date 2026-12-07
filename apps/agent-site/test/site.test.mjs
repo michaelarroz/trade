@@ -55,7 +55,7 @@ test('public API workflow is read-only and keeps member control on the separate 
   assert.ok((await bytesAt('/llms.txt')).toString().includes(hostingGuide.href));
   assert.deepEqual(instructions.alertConnections.required, ['authenticated_alert_api', 'signed_webhook']);
   const strategies = JSON.parse(await bytesAt(manifest.strategies.href));
-  assert.deepEqual(strategies.strategies.map(strategy => strategy.id), ['infolytics-overnight-v1']);
+  assert.deepEqual(strategies.strategies.map(strategy => strategy.id), ['overnight-condor-v1']);
   const api = JSON.parse(await bytesAt(manifest.resources['openapi.json'].href));
   for (const [path, methods] of Object.entries(api.paths)) {
     assert.deepEqual(Object.keys(methods), ['get']);

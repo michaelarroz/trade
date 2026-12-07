@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { type Config, type OrderArgs, Blocked, requireThat, masked } from '../model.js';
-import { type Fetcher, readBounded, retryAfter } from '../providers/infolytics.js';
+import { type Fetcher, readBounded, retryAfter } from '../providers/alert-api.js';
 
 const object = z.record(z.string(), z.unknown());
 const identifier = z.union([z.string().min(1), z.number()]).transform(String);

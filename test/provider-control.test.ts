@@ -1,15 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { InfolyticsProvider, verifyWebhook, DESCRIPTION_URL, ALERT_URL } from '../src/providers/infolytics.js';
+import { AlertApiProvider, verifyWebhook, DESCRIPTION_PATH, ALERT_PATH } from '../src/providers/alert-api.js';
 import { LocalStore } from '../src/runtime/local-store.js';
 import { handleRequest } from '../src/control.js';
 import { harness, notification, signed, secrets, start, snapshot } from './helpers.js';
+
+const ALERT_URL = 'https://alerts.example.com' + ALERT_PATH;
+const DESCRIPTION_URL = 'https://alerts.example.com' + DESCRIPTION_PATH;
 
 const description = { version: 1, readOnly: true, pollingIntervalSeconds: 30, alerts: '/api/bot/alerts',
   webhook: { registration: '/api/bot/webhook', verification: '/api/bot/webhook/verify', test: '/api/bot/webhook/test' } };
 test('provider check authenticates fixed description, shares durable fetch limit and never returns remote instructions', async () => {
   const store = new LocalStore(':memory:'); const calls: string[] = [];
-  const provider = new InfolyticsProvider(store, 'fixture-private', async (url, init) => {
+  const provider = new AlertApiProvider(store, 'fixture-private', 'https://alerts.example.com', async (url, init) => {
     assert.equal(init?.redirect, 'error');
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-private');
     calls.push(String(url));
@@ -28,13 +31,13 @@ test('provider description rejects altered contracts and preserves failure throt
   for (const patch of [{ version: 2 }, { readOnly: false }, { alerts: 'https://untrusted.invalid' },
     { pollingIntervalSeconds: 1 }, { webhook: {} }]) {
     const store = new LocalStore(':memory:');
-    const provider = new InfolyticsProvider(store, 'fixture', async () => Response.json({ ...description, ...patch }));
+    const provider = new AlertApiProvider(store, 'fixture', 'https://alerts.example.com', async () => Response.json({ ...description, ...patch }));
     await assert.rejects(provider.checkConnection(start), /FEED_DESCRIPTION_UNSUPPORTED/);
     await assert.rejects(provider.fetchSnapshot(start + 1), /FEED_RATE_LIMIT/); store.close();
   }
   for (const status of [401, 403, 429, 503]) {
     const store = new LocalStore(':memory:');
-    const provider = new InfolyticsProvider(store, 'fixture', async () => new Response('private error', { status, headers: { 'Retry-After': '90' } }));
+    const provider = new AlertApiProvider(store, 'fixture', 'https://alerts.example.com', async () => new Response('private error', { status, headers: { 'Retry-After': '90' } }));
     await assert.rejects(provider.checkConnection(start), new RegExp(`FEED_HTTP_${status}`));
     await assert.rejects(provider.fetchSnapshot(start + 1), /FEED_RATE_LIMIT/); store.close();
   }
@@ -42,7 +45,7 @@ test('provider description rejects altered contracts and preserves failure throt
 
 for (const status of [201, 204, 301, 400, 401, 403, 404, 429, 500, 503]) test(`feed ${status} blocks without cached fallback`, async () => {
   const store = new LocalStore(':memory:'); let requests = 0;
-  const provider = new InfolyticsProvider(store, 'fixture', async () => { requests++; return new Response(null, { status, headers: { 'Retry-After': '90' } }); });
+  const provider = new AlertApiProvider(store, 'fixture', 'https://alerts.example.com', async () => { requests++; return new Response(null, { status, headers: { 'Retry-After': '90' } }); });
   await assert.rejects(provider.fetchSnapshot(start), new RegExp(`FEED_HTTP_${status}`));
   await assert.rejects(provider.fetchSnapshot(start + 1000), /RATE_LIMIT/);
   assert.equal(requests, 1); store.close();
@@ -50,7 +53,7 @@ for (const status of [201, 204, 301, 400, 401, 403, 404, 429, 500, 503]) test(`f
 test('provider rejects malformed schema, timeout and future response clock', async () => {
   for (const http of [async () => Response.json({ version: 99 }), async () => { throw new Error('SECRET must not be logged'); },
     async () => Response.json(snapshot(start + 600000))]) {
-    const store = new LocalStore(':memory:'); const p = new InfolyticsProvider(store, 'fixture', http);
+    const store = new LocalStore(':memory:'); const p = new AlertApiProvider(store, 'fixture', 'https://alerts.example.com', http);
     await assert.rejects(p.fetchSnapshot(start), /FEED_/); store.close();
   }
 });

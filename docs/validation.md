@@ -54,7 +54,7 @@ The development tests cover authenticated activation and stale proposals, real w
 
 These installation-specific checks still require the member's own authorized environment:
 
-1. Valid provider access, actual signed callback delivery and an authorized baseline fetch. No Infolytics member API key was used during development.
+1. Valid provider access, actual signed callback delivery and an authorized baseline fetch. No real alert-provider API key was used during development.
 2. Actual broker permissions, listed PM contracts, real-time quote entitlement, preview fees/margin and acceptance of the intended session. Mocks do not prove these; prepare-live checks them against the selected account. No real broker order or sandbox order was sent in this build.
 3. Actual hosted deployment, network reachability, alarms, operational monitoring, resource/CPU/subrequest limits and a stopped-instance restore drill. Local workerd and deployment dry runs do not prove cloud reliability.
 4. The member's reviewed quantities, timing, pricing, risk and explicit live activation. The software cannot select those trading decisions for them.
@@ -96,3 +96,9 @@ Use `npm run validate`, `npm run test:runtime`, `npm run deploy:check`, `npm run
 ## Agent hosting instructions — December 6, 2026
 
 The instructions API and agent discovery file link directly to the same pinned Cloudflare walkthrough shipped in the verified bundle. Publisher checks cover that discovery chain and the required API-plus-signed-webhook contract. The guide distinguishes agent-executed technical work from owner authentication, private credential entry and approvals. Wrangler's installed help/source confirms browser/device login and first-time workers.dev onboarding. Local deployment-plan and dry-run checks do not prove a fresh-account signup, actual hosting, signed provider delivery or live trading readiness. No new Cloudflare deployment or real broker calls were made for this documentation review.
+
+## Neutral provider configuration — December 7, 2026
+
+Release 0.3 removes organization/provider branding from current source, filenames, docs and generated artifacts. The runtime requires the member-supplied `TRADE_ALERT_API_ORIGIN` and key, validates the HTTPS origin and uses fixed contract paths without redirects. Changing the origin revokes activation and baseline/test evidence while preserving all trade guards. Mocked tests cover invalid destination rejection before credential transmission, origin-specific requests and activation revocation.
+
+Configuration/storage revision 2 blocks older configurations and guard namespaces at startup and restore without changing the old ledger. There is no tested legacy migration or live-account certification. This release is for new installations only until an explicit migration is implemented and verified. Git history is outside the current-source cleanup and still records previous revisions.

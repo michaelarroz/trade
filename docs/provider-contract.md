@@ -1,21 +1,25 @@
-# Infolytics API and signed webhook contract
+# Alert API and signed webhook contract
 
 This is the member-facing contract implemented by this repository. It contains no private provider infrastructure or required owner references. Confirm the authenticated API description at integration time; a mismatch blocks integration.
 
+## Configure the provider origin
+
+The member supplies `TRADE_ALERT_API_ORIGIN` privately using `npm run cli -- secret TRADE_ALERT_API_ORIGIN`. It must be an explicitly approved HTTPS origin with a DNS hostname, no credentials, query, fragment, custom port or path. The provider must implement the exact paths and payloads below. All `https://alerts.example.com` URLs in this guide are examples, not a configured service. Enter the real origin supplied by your provider; never send credentials to the example hostname. Webhook management and alert reads use that same origin, with redirects rejected. Changing it revokes activation and requires new integration verification; it never clears trade guards.
+
 ## Authorized latest-state API
 
-`GET https://app.infolytics.io/api/bot` requires the member Bearer key and returns API version 1, `readOnly: true`, a polling interval of at least 30 seconds, the `/api/bot/alerts` path and webhook registration/verification/test paths. It does **not** return bot configuration instructions. `provider-check` validates this description against fixed expected paths and returns only a sanitized connection report. It shares the alert client's durable rate reservation, never executes returned text, and does not constitute alert or live-trading readiness. The selected strategy's reviewed setup instructions come from the repository via `strategy-guide`.
+`GET https://alerts.example.com/api/bot` requires the member Bearer key and returns API version 1, `readOnly: true`, a polling interval of at least 30 seconds, the `/api/bot/alerts` path and webhook registration/verification/test paths. It does **not** return bot configuration instructions. `provider-check` validates this description against fixed expected paths and returns only a sanitized connection report. It shares the alert client's durable rate reservation, never executes returned text, and does not constitute alert or live-trading readiness. The selected strategy's reviewed setup instructions come from the repository via `strategy-guide`.
 
 Fetch both indices with:
 
 ```http
-GET https://app.infolytics.io/api/bot/alerts
+GET https://alerts.example.com/api/bot/alerts
 Authorization: Bearer YOUR_INDIVIDUAL_MEMBER_KEY
 Accept: application/json
 Cache-Control: no-cache
 ```
 
-An optional `?index=SPX` or `?index=RUT` exists, but the strategy fetches both for allocation. No query-string key, cookies, email authentication or shared keys. The configured feed origin is fixed to the documented HTTPS provider; webhook messages cannot change it. Redirects are rejected.
+An optional `?index=SPX` or `?index=RUT` exists, but the strategy fetches both for allocation. No query-string key, cookies, email authentication or shared keys. The configured feed origin is pinned to the member-approved HTTPS provider; webhook messages cannot change it. Redirects are rejected.
 
 ```json
 {

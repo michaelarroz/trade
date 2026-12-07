@@ -2,7 +2,7 @@
 
 This is Open Source Tradebot, an independent live-capable framework controlled through an authenticated CLI. Read README.md and DISCLAIMER.md first. Explain independence, no financial advice, and the user's responsibility for their own deployment and agent changes during setup.
 
-The public bot repository shared with users is `https://github.com/michaelarroz/trade`. Use it for bot source links and future project updates (`origin`). The separate `https://github.com/insideoptions/trade` repository (`publisher`) remains the AWS Amplify source for the instructions website. Preserve that hosting connection. Members can read/download/fork the public bot repository or install a verified bundle through the public instructions API without GitHub. Publisher updates must be pushed explicitly to the publisher remote; pushing the public bot repository alone does not update Amplify.
+The public bot repository shared with users is `https://github.com/michaelarroz/trade`. Use it for bot source links and future project updates (`origin`). The separate private repository configured as the `publisher` remote remains the AWS Amplify source for the instructions website. Preserve that hosting connection. Members can read/download/fork the public bot repository or install a verified bundle through the public instructions API without GitHub. Publisher updates must be pushed explicitly to the publisher remote; pushing the public bot repository alone does not update Amplify.
 
 The publisher app in `apps/agent-site` is a separate static Next.js instructions website and API for AWS Amplify. Its homepage provides setup instructions and source links, as the owner requested. It publishes versioned software, configuration schemas and guides; it never receives member configuration/credentials or executes trades. Members install via a verified API bundle without Git, then use their own runtime. Follow docs/api-install.md and docs/amplify-site.md. No login, dashboard, live broker connection, shared database, telemetry or write endpoints may be added to this publisher app without a new owner instruction. All published resources are public.
 
@@ -20,11 +20,16 @@ The owner authorized a separate internal mobile simulation model in `src/lab`. I
 - Use docs/cloudflare-setup.md for agent-executed hosting. Handle file edits, CLI onboarding, database provisioning, secret uploads and verification yourself after the relevant approval. The member still completes signup/sign-in/2FA, authorizes access, enters credentials privately and approves account/risk/live decisions. Never promise account creation is the only human step.
 - Member automated trading requires both an authenticated alert API and signed webhook. Additional strategies require both connections plus tested adapters and execution/recovery policies. Internal synthetic rules are not an alternative live setup path.
 
+- Release 0.3 uses configuration/storage revision 2. Never deploy it over a revision-1 installation or reset/rename its identities to bypass legacy-ledger rejection. Preserve the prior runtime and ledger until a tested migration is available; follow docs/operations.md.
+- No alert-provider origin is preconfigured. Ask the member for their authorized origin and key through private prompts, then verify the documented API and signed webhook contract. Do not treat the example hostname as a real service.
+
+- Keep current public source, filenames, documentation and generated artifacts free of alert-provider and publisher-company branding. Use neutral contract/policy names and member-configured origins; do not hard-code or guess a provider hostname.
+
 ## Boundaries
 
 - Build live execution as explicitly requested by the owner. Development tests use simulation or mocked HTTP only; do not send real orders while building. New installations remain paused with live execution disabled until the member reviews and explicitly activates their own configuration. Never bypass activation or preflight checks to make a test pass.
 - Work only in this repository. Other apps, provider infrastructure, chats and private owner files are not member dependencies.
-- Infolytics is the only live-capable strategy. Its settings and execution rules are strategy-specific: Tradier MARKET only; tastytrade LADDER only. Custom rules in the internal simulation model are not live integrations. Future live strategies require their own approved, tested policies. Do not add placeholder strategies to the live registry.
+- Overnight Options is the only live-capable strategy. Its settings and execution rules are strategy-specific: Tradier MARKET only; tastytrade LADDER only. Custom rules in the internal simulation model are not live integrations. Future live strategies require their own approved, tested policies. Do not add placeholder strategies to the live registry.
 - Defaults: paused, zero SPX/RUT quantities, no account, unconfigured pricing/timing/risk. Do not choose live settings for a member.
 - No arbitrary-order control tool, automatic exits, martingale, speculative rules, shared accounts or third-party messages.
 - Never collect secrets in chat or command arguments. Use the CLI private prompt or the hosting platform's secure input. Never print tokens, provider response errors, or full account IDs in ordinary output.

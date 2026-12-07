@@ -5,7 +5,7 @@ import { harness, signed, notification, secrets, calendar } from '../test/helper
 import { handleRequest, control } from '../src/control.js';
 import { Coordinator } from '../src/coordinator.js';
 import { LocalStore } from '../src/runtime/local-store.js';
-import { InfolyticsProvider } from '../src/providers/infolytics.js';
+import { AlertApiProvider } from '../src/providers/alert-api.js';
 import { SimulationBroker } from '../src/brokers/simulation.js';
 
 const dir = await mkdtemp(join(tmpdir(), 'uta-simulation-'));
@@ -17,7 +17,7 @@ h.advance(); await h.engine.runDue(); h.advance(); await h.engine.runDue();
 const before = await h.engine.snapshot();
 h.store.close();
 const store = new LocalStore(path);
-const engine = new Coordinator(store, new InfolyticsProvider(store, 'simulation-provider-fixture', h.http),
+const engine = new Coordinator(store, new AlertApiProvider(store, 'simulation-provider-fixture', 'https://alerts.example.com', h.http),
   new SimulationBroker(store, true), calendar, h.now);
 const duplicate = await handleRequest(await signed(notification(), h.now()), engine, secrets, h.now());
 await engine.recovery(); h.advance(); await engine.runDue();

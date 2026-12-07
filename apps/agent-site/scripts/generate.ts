@@ -71,7 +71,7 @@ const strategies = {
   selection: 'Ask the member; never silently select a provider or strategy.',
   strategies: Object.entries(strategyRegistry).map(([id, strategy]) => ({
     id, label: strategy.label, implemented: true, executionModes: strategy.executionModes,
-    instructions: `${prefix}/docs/infolytics.md`, providerContract: `${prefix}/docs/provider-contract.md`,
+    instructions: `${prefix}/docs/overnight-options.md`, providerContract: `${prefix}/docs/provider-contract.md`,
     configurationSchema: `${prefix}/config.schema.json`,
   })),
   extensionPolicy: 'Every additional strategy requires both an authenticated alert API and a signed webhook, plus tested adapters, execution policies and recovery rules. An arbitrary URL or API key is not a compatible integration.',

@@ -8,13 +8,13 @@ import { z } from 'zod';
 import { configSchema, defaultConfig, safeError, requireThat, masked } from './model.js';
 import { commandSchema, handleRequest, readiness } from './control.js';
 import { LocalStore } from './runtime/local-store.js';
-import { readBounded } from './providers/infolytics.js';
+import { readBounded, providerOrigin } from './providers/alert-api.js';
 import { createEngine } from './runtime/engine.js';
 import { TradierConnection, TastytradeConnection } from './brokers/connections.js';
 import { strategyRegistry } from './strategies/registry.js';
 
 const dir = resolve('.local');
-const secretNames = ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', 'WEBHOOK_SIGNING_SECRET', 'WEBHOOK_ID',
+const secretNames = ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', 'TRADE_ALERT_API_ORIGIN', 'WEBHOOK_SIGNING_SECRET', 'WEBHOOK_ID',
   'WEBHOOK_VERIFICATION_TOKEN', 'TRADIER_ACCESS_TOKEN', 'TASTYTRADE_CLIENT_SECRET', 'TASTYTRADE_REFRESH_TOKEN'] as const;
 async function readJson(path: string): Promise<unknown> { return JSON.parse(await readFile(path, 'utf8')); }
 async function secrets(): Promise<Record<string, string>> {
@@ -61,8 +61,9 @@ async function controlRequest(payload: unknown, secret: Record<string, string>) 
 }
 async function webhook(action: string, args: string[], secret: Record<string, string>) {
   requireThat(secret.TRADE_ALERT_API_KEY, 'FEED_SECRET_MISSING');
+  const origin = providerOrigin(secret.TRADE_ALERT_API_ORIGIN ?? '');
   const request = async (suffix = '', method = 'GET', body?: unknown) => {
-    const r = await fetch(`https://app.infolytics.io/api/bot/webhook${suffix}`, { method, redirect: 'error', signal: AbortSignal.timeout(15000),
+    const r = await fetch(`${origin}/api/bot/webhook${suffix}`, { method, redirect: 'error', signal: AbortSignal.timeout(15000),
       headers: { Authorization: `Bearer ${secret.TRADE_ALERT_API_KEY}`, 'Content-Type': 'application/json', Accept: 'application/json' },
       ...(body ? { body: JSON.stringify(body) } : {}) });
     requireThat(r.ok, `WEBHOOK_MANAGEMENT_HTTP_${r.status}`);
@@ -94,7 +95,7 @@ async function main() {
   const [cmd = 'help', ...args] = process.argv.slice(2).filter(v => v !== '--json');
   if (cmd === 'help') {
     out({ name: 'Open Source Tradebot', mode: 'SIMULATION', commands: [
-      'setup', 'secret NAME', 'serve', 'select-mode live|simulation', 'deployment-plan WORKER_NAME', 'upload-secrets --confirm', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'select-strategy infolytics-overnight-v1',
+      'setup', 'secret NAME', 'serve', 'select-mode live|simulation', 'deployment-plan WORKER_NAME', 'upload-secrets --confirm', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'select-strategy overnight-condor-v1',
       'select-broker tradier|tastytrade sandbox|production ACCOUNT_ID', 'connections',
       'preview CONFIG.json', 'configure CONFIG.json', 'quantities SPX RUT REVISION', 'pause', 'resume',
       'prepare-live', 'activate-live PROPOSAL_ID --confirm-live', 'deactivate-live', 'baseline', 'recover', 'status', 'latest-alerts', 'working-orders', 'fills', 'diagnostics', 'export',
@@ -135,9 +136,10 @@ async function main() {
     requireThat(args.length === 1 && args[0] === '--confirm', 'HOSTED_SECRET_UPLOAD_REQUIRES_CONFIRMATION');
     const config = configSchema.parse(await readJson(resolve(dir, 'config.json')));
     const worker = z.object({ name: z.string().regex(/^[a-z][a-z0-9-]{2,50}$/) }).parse(await readJson(resolve(dir, 'worker.json')));
-    const names = ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', ...(config.broker === 'tradier' ? ['TRADIER_ACCESS_TOKEN'] : ['TASTYTRADE_CLIENT_SECRET', 'TASTYTRADE_REFRESH_TOKEN'])];
+    const names = ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', 'TRADE_ALERT_API_ORIGIN', ...(config.broker === 'tradier' ? ['TRADIER_ACCESS_TOKEN'] : ['TASTYTRADE_CLIENT_SECRET', 'TASTYTRADE_REFRESH_TOKEN'])];
     requireThat(names.every(name => secret[name]), 'REQUIRED_HOSTED_SECRETS_MISSING');
     for (const optional of ['WEBHOOK_SIGNING_SECRET', 'WEBHOOK_ID']) if (secret[optional]) names.push(optional);
+    providerOrigin(secret.TRADE_ALERT_API_ORIGIN ?? '');
     const values = Object.fromEntries(names.map(name => [name, secret[name]]));
     const child = spawn(process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), 'secret', 'bulk', '--config', resolve(dir, 'worker.json')],
       { stdio: ['pipe', 'ignore', 'ignore'] });
@@ -148,6 +150,7 @@ async function main() {
   }
   if (cmd === 'secret') {
     const name = z.enum(secretNames).parse(args[0]); const value = await hiddenInput(); requireThat(value, 'EMPTY_SECRET');
+    if (name === 'TRADE_ALERT_API_ORIGIN') providerOrigin(value);
     await saveSecrets({ ...secret, [name]: value }); out({ stored: name, value: '[REDACTED]' }); return;
   }
   if (cmd === 'serve') {

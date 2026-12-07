@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { digest, readBounded } from '../providers/infolytics.js';
+import { digest, readBounded } from '../providers/alert-api.js';
 import { labCommandSchema, labConfigSchema, labEventSchema } from './model.js';
 import { SimulationLab } from './service.js';
 

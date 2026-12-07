@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Coordinator } from './coordinator.js';
 import { type Config, configSchema, masked, requireThat, safeError } from './model.js';
-import { readBounded, verifyWebhook, digest } from './providers/infolytics.js';
+import { readBounded, verifyWebhook, digest } from './providers/alert-api.js';
 import { strategyRegistry } from './strategies/registry.js';
 import { backup, restore } from './runtime/archive.js';
 
@@ -49,7 +49,7 @@ export async function control(engine: Coordinator, raw: unknown, controlToken = 
   if (command.command === 'baseline') { await engine.baseline(); return { baselined: true, ordersPlaced: 0 }; }
   if (command.command === 'recover') { await engine.recovery(); return { queued: true }; }
   if (command.command === 'cancel') { await engine.cancelOwned(command.intentId); return { cancellationQueued: true, confirmed: false }; }
-  if (command.command === 'upgrade') return { schemaVersion: 1, migrationRequired: false, instruction: 'Pause, export, preserve durable state and guards, then follow docs/operations.md.' };
+  if (command.command === 'upgrade') return { schemaVersion: 2, migrationRequired: true, instruction: 'Schema-v1 installations cannot be upgraded in place. Preserve the existing runtime and ledger; read docs/operations.md before any migration.' };
   if (command.command === 'uninstall') return { deleted: false, instruction: 'Pause; reconcile or explicitly cancel working orders; export; then follow docs/operations.md. Filled positions remain at the broker.' };
   const s = await engine.snapshot();
   const intents = s.intents.map(i => ({ ...i, config: redactedConfig(i.config), order: { ...i.order, accountId: masked(i.order.accountId) },

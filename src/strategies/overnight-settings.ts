@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// These are Infolytics policy settings, not framework-wide broker restrictions.
+// These are Overnight Options policy settings, not framework-wide broker restrictions.
 export const quantity = z.number().int().min(0).max(10000);
 const price = z.number().positive().max(10000);
 export const pricingSchema = z.discriminatedUnion('kind', [
@@ -10,7 +10,7 @@ export const pricingSchema = z.discriminatedUnion('kind', [
     intervalSeconds: z.number().int().min(5).max(3600), floors: z.object({ SPX: price, RUT: price }).strict(),
   }).strict().refine(p => p.start >= Math.max(p.floors.SPX, p.floors.RUT)),
 ]);
-export const infolyticsSettingsSchema = z.object({
+export const overnightSettingsSchema = z.object({
   quantities: z.object({ SPX: quantity, RUT: quantity }).strict(),
   supportedLevels: z.array(z.string().regex(/^Level [1-9][0-9]?$/)).min(1).max(99),
   pricing: pricingSchema,
@@ -25,4 +25,4 @@ export const infolyticsSettingsSchema = z.object({
   }).strict().nullable(),
 }).strict();
 
-export const infolyticsExecutionModes = { tradier: 'MARKET', tastytrade: 'LADDER' } as const;
+export const overnightExecutionModes = { tradier: 'MARKET', tastytrade: 'LADDER' } as const;

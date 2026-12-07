@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { type Calendar, dateSchema, instant, requireThat } from '../model.js';
-import { easternDate } from '../strategies/infolytics.js';
+import { easternDate } from '../strategies/overnight.js';
 import { items, object, records } from './normalize.js';
 
 export function easternTime(date: string, time: string): number {

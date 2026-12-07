@@ -18,11 +18,11 @@ export class CoordinatorObject {
     void ctx.blockConcurrencyWhile(async () => {
       await store.atomic(async tx => {
         const schema = await tx.get<number>('storageSchema');
-        if (schema !== undefined && schema !== 1) throw new Error('UNSUPPORTED_STORAGE_SCHEMA');
-        await tx.put('storageSchema', 1);
+        if (schema !== undefined && schema !== 2) throw new Error('UNSUPPORTED_STORAGE_SCHEMA');
+        await tx.put('storageSchema', 2);
       });
       this.engine = await createEngine(store, {
-        CONTROL_TOKEN: env.CONTROL_TOKEN, TRADE_ALERT_API_KEY: env.TRADE_ALERT_API_KEY,
+        CONTROL_TOKEN: env.CONTROL_TOKEN, TRADE_ALERT_API_KEY: env.TRADE_ALERT_API_KEY, TRADE_ALERT_API_ORIGIN: env.TRADE_ALERT_API_ORIGIN,
         WEBHOOK_SIGNING_SECRET: env.WEBHOOK_SIGNING_SECRET, WEBHOOK_ID: env.WEBHOOK_ID,
         TRADIER_ACCESS_TOKEN: env.TRADIER_ACCESS_TOKEN, TASTYTRADE_CLIENT_SECRET: env.TASTYTRADE_CLIENT_SECRET,
         TASTYTRADE_REFRESH_TOKEN: env.TASTYTRADE_REFRESH_TOKEN,

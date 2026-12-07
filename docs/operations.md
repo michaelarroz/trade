@@ -2,6 +2,12 @@
 
 Start with `status`, `diagnostics`, `working-orders` and `fills`. Each fill explicitly identifies whether it is simulated; live reports use broker execution quantities/prices. Missing prices remain null. `latest-alerts` is a saved display snapshot, never current authorization for an order. `connections` checks the draft broker configuration read-only; it cannot enable trading.
 
+## Release 0.3 compatibility boundary
+
+This release uses configuration/storage revision 2 and neutral strategy/provider identities. It does not migrate revision-1 installations. The runtime refuses older configurations, storage schemas, saved intents and guard namespaces rather than abandoning their duplicate protection. Backups retain their original identities; legacy backups cannot be restored into this version.
+
+For an existing installation, keep its currently installed version and complete ledger intact, preserve backups, and reconcile outstanding orders with that version. Do not deploy this release over it, edit schema/strategy values to bypass rejection, reset its database, or run a new bot beside it on the same account to bypass the boundary. A tested, separately reviewed migration is required before such an upgrade. New installations start paused, require a privately supplied provider origin and key, and need the normal API/webhook verification and explicit activation.
+
 ## Pause, cancel and recover
 
 `pause` stops new submissions and repricing. It does not reverse accepted orders, cancel every order, or close positions. Already-approved deadline cancellation and reconciliation continue. A zero quantity affects future unclaimed allocations only.

@@ -1,7 +1,7 @@
 import { type Alert, type BrokerOrder, type Calendar, type Config, type OrderArgs, type Snapshot,
   configSchema, defaultConfig, indices, requireThat, Blocked, safeError } from './model.js';
 import { type Store, type Task, type Tx, key, schedule } from './storage.js';
-import { type Provider, type Webhook, digest } from './providers/infolytics.js';
+import { type Provider, type Webhook, digest } from './providers/alert-api.js';
 import type { Broker } from './brokers/types.js';
 import { strategyRegistry } from './strategies/registry.js';
 import { configurationHash } from './brokers/live.js';
@@ -15,7 +15,7 @@ export interface Intent {
   terminalSignature?: string; terminalObservedAt?: number;
 }
 export interface Receipt { body: Webhook; hash: string; received: number; status: 'PENDING' | 'DONE' | 'DEAD'; reason?: string; }
-const namespace = strategyRegistry['infolytics-overnight-v1'].namespace;
+const namespace = strategyRegistry['overnight-condor-v1'].namespace;
 const terminal = new Set(['FILLED', 'CANCELED', 'REJECTED', 'EXPIRED', 'BLOCKED']);
 function guard(a: Alert): string { return key('guard', namespace, a.symbol, a.expirationDate); }
 function source(a: Alert): string { return key('source', namespace, a.sourceTradeId); }

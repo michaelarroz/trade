@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pair, construct, easternDate } from '../src/strategies/infolytics.js';
+import { pair, construct, easternDate } from '../src/strategies/overnight.js';
 import { configSchema, snapshotSchema, defaultConfig, type Calendar } from '../src/model.js';
 import { SimulationBroker } from '../src/brokers/simulation.js';
 import { LocalStore } from '../src/runtime/local-store.js';

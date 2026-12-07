@@ -4,12 +4,12 @@ The CLI helps an agent operate deterministic code. No frontend or online LLM inf
 
 The separate publisher app at `apps/agent-site` is a static React/Next.js instructions API for AWS Amplify. Its homepage contains instructions and source links. It distributes versioned schemas, instructions and a checksum-verified installation bundle without requiring member Git access. It imports validators only during build and has no deployed trading runtime, database, broker credentials or member configuration endpoints. Agents apply settings directly to member-owned installations. See [API installation](api-install.md) and [publisher deployment](amplify-site.md).
 
-The internal model in `src/lab` is a third, isolated surface: a React mobile interface and simulation-only Worker/SQLite service. It uses a separate `SimulationLabObject`, separate access/signing keys, separate database and `wrangler.lab.jsonc`. Neither the publisher nor the live coordinator routes to its API. Its validated declarative rules and atomic simulated purchase reservations are not live broker risk models. No model configuration can activate or mutate the Infolytics runtime. See [internal model](internal-model.md).
+The internal model in `src/lab` is a third, isolated surface: a React mobile interface and simulation-only Worker/SQLite service. It uses a separate `SimulationLabObject`, separate access/signing keys, separate database and `wrangler.lab.jsonc`. Neither the publisher nor the live coordinator routes to its API. Its validated declarative rules and atomic simulated purchase reservations are not live broker risk models. No model configuration can activate or mutate the Overnight Options runtime. See [internal model](internal-model.md).
 
 | Layer | Files | Responsibility |
 |---|---|---|
-| Provider | `src/providers/infolytics.ts` | Authorized snapshots, durable rate reservation, raw-body signature verification |
-| Strategy | `src/strategies/registry.ts`, `infolytics.ts`, `infolytics-settings.ts` | Selection, pair eligibility, sizing, timing, pricing and risk policy |
+| Provider | `src/providers/alert-api.ts` | Authorized snapshots, durable rate reservation, raw-body signature verification |
+| Strategy | `src/strategies/registry.ts`, `alert-api.ts`, `overnight-settings.ts` | Selection, pair eligibility, sizing, timing, pricing and risk policy |
 | Broker | `src/brokers/` | Read-only transport, live adapters with durable dispatch gates, and separately labeled simulation |
 | Coordinator | `src/coordinator.ts` | Frozen plans, claims, state, task queue, reconciliation and replacement lineage |
 | Storage | `src/storage.ts`, `src/runtime/local-store.ts` | Atomic persistence and earliest-task alarm scheduling |
@@ -18,9 +18,9 @@ The internal model in `src/lab` is a third, isolated surface: a React mobile int
 
 ## Strategy-specific settings
 
-The config selects `strategy`, then places policy in `strategySettings`. For Infolytics those are SPX/RUT quantities, supported level range, pricing, timing and risk. Infolytics binds Tradier to market-only and tastytrade to ladder-only. The registry owns these modes. They are not an assertion about every broker API or every future strategy.
+The config selects `strategy`, then places policy in `strategySettings`. For Overnight Options those are SPX/RUT quantities, supported level range, pricing, timing and risk. Overnight Options binds Tradier to market-only and tastytrade to ladder-only. The registry owns these modes. They are not an assertion about every broker API or every future strategy.
 
-The initial coordinator's plan/alert types are specialized for the only implemented strategy. Extending the registry alone is insufficient to add a strategy: add the new provider and policy, extend the discriminated configuration and intent types, inject its calendar/execution rules, update control/documentation and test its full recovery lifecycle. Preserve explicit provider/strategy namespaces. Do not silently reuse Infolytics's two-index split, four-leg order shape, timing, pricing or guards for another strategy. Add no selector entry before its adapter works.
+The initial coordinator's plan/alert types are specialized for the only implemented strategy. Extending the registry alone is insufficient to add a strategy: add the new provider and policy, extend the discriminated configuration and intent types, inject its calendar/execution rules, update control/documentation and test its full recovery lifecycle. Preserve explicit provider/strategy namespaces. Do not silently reuse Overnight Options's two-index split, four-leg order shape, timing, pricing or guards for another strategy. Add no selector entry before its adapter works.
 
 ## Durable state
 

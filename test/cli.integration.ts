@@ -12,7 +12,7 @@ test('real CLI setup and authenticated local server keep safe defaults and rejec
   const invoke = async (...args: string[]) => JSON.parse((await promisify(execFile)(process.execPath, [cli, ...args], { cwd: dir })).stdout) as Record<string, unknown>;
   let server: ReturnType<typeof spawn> | undefined;
   try {
-    const guide = await invoke('strategy-guide', 'infolytics-overnight-v1');
+    const guide = await invoke('strategy-guide', 'overnight-condor-v1');
     assert.equal(guide.instructionsSource, 'repository'); assert.equal(guide.liveReady, false);
     await assert.rejects(invoke('strategy-guide', 'unknown-strategy'));
     const setup = await invoke('setup'); assert.equal(setup.liveEnabled, false);
@@ -31,7 +31,7 @@ test('real CLI setup and authenticated local server keep safe defaults and rejec
     await assert.rejects(invoke('upload-secrets', '--confirm'));
     const secretPath = join(dir, '.local/secrets.json');
     const savedSecrets = JSON.parse(await readFile(secretPath, 'utf8'));
-    await writeFile(secretPath, JSON.stringify({ ...savedSecrets, TRADE_ALERT_API_KEY: 'fixture-provider-only',
+    await writeFile(secretPath, JSON.stringify({ ...savedSecrets, TRADE_ALERT_API_KEY: 'fixture-provider-only', TRADE_ALERT_API_ORIGIN: 'https://alerts.example.com',
       TRADIER_ACCESS_TOKEN: 'fixture-tradier-only', TASTYTRADE_REFRESH_TOKEN: 'fixture-unselected-only',
       WEBHOOK_VERIFICATION_TOKEN: 'fixture-local-only' }), { mode: 0o600 });
     const stub = join(dir, 'node_modules/wrangler/bin'); await mkdir(stub, { recursive: true });
@@ -39,7 +39,7 @@ test('real CLI setup and authenticated local server keep safe defaults and rejec
     const upload = await invoke('upload-secrets', '--confirm');
     assert.equal(upload.values, '[REDACTED]');
     const captured = JSON.parse(await readFile(join(dir, '.local/upload-fixture.json'), 'utf8'));
-    assert.deepEqual(Object.keys(captured.values).sort(), ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', 'TRADIER_ACCESS_TOKEN']);
+    assert.deepEqual(Object.keys(captured.values).sort(), ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', 'TRADE_ALERT_API_ORIGIN', 'TRADIER_ACCESS_TOKEN']);
     assert.ok(!JSON.stringify(captured.argv).includes('fixture-'));
     assert.ok(!JSON.stringify(upload).includes('fixture-'));
     await writeFile(secretPath, JSON.stringify(savedSecrets), { mode: 0o600 });

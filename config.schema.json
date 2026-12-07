@@ -4,7 +4,7 @@
   "properties": {
     "schemaVersion": {
       "type": "number",
-      "const": 1
+      "const": 2
     },
     "revision": {
       "type": "integer",
@@ -23,7 +23,7 @@
     },
     "strategy": {
       "type": "string",
-      "const": "infolytics-overnight-v1"
+      "const": "overnight-condor-v1"
     },
     "paused": {
       "type": "boolean"
@@ -266,8 +266,8 @@
     "strategySettings"
   ],
   "additionalProperties": false,
-  "title": "Open Source Tradebot configuration v1",
-  "description": "Infolytics strategySettings only. Cross-field timing/pricing rules are additionally enforced at runtime.",
+  "title": "Open Source Tradebot configuration v2",
+  "description": "Overnight Options strategySettings only. Cross-field timing/pricing rules are additionally enforced at runtime.",
   "allOf": [
     {
       "if": {

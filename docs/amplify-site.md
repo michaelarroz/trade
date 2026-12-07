@@ -4,7 +4,7 @@ This is the public software/instructions publisher, not the member trading deplo
 
 ## Repository roles
 
-Keep AWS Amplify connected to `insideoptions/trade` for the hosted instructions frontend. User-facing source links point to the public [michaelarroz/trade](https://github.com/michaelarroz/trade) bot repository. These are separate remotes: `origin` for the public project and `publisher` for the Amplify source. Publishing to one does not update the other.
+Keep AWS Amplify connected to the private publisher repository for the hosted instructions frontend. User-facing source links point to the public [michaelarroz/trade](https://github.com/michaelarroz/trade) bot repository. These are separate remotes: `origin` for the public project and `publisher` for the Amplify source. Publishing to one does not update the other.
 
 The current publisher build retains the runtime source as input for its verified installation bundle and schemas; Amplify serves only `apps/agent-site/out/`. The trading runtime is never executed by the publisher. Do not delete the bundle inputs or move the Amplify connection when updating public GitHub links.
 
@@ -33,7 +33,7 @@ The root `amplify.yml` declares a monorepo application with `appRoot: apps/agent
 
 When the owner explicitly authorizes deployment:
 
-1. Connect the `insideoptions/trade` repository and the intended branch in Amplify. Choose the monorepo folder `apps/agent-site`; confirm `AMPLIFY_MONOREPO_APP_ROOT=apps/agent-site`. The repository can remain private; authorize Amplify to read it. Members use the public instructions site and do not need repository access.
+1. Connect the private publisher repository and the intended branch in Amplify. Choose the monorepo folder `apps/agent-site`; confirm `AMPLIFY_MONOREPO_APP_ROOT=apps/agent-site`. The repository can remain private; authorize Amplify to read it. Members use the public instructions site and do not need repository access.
 2. Use the checked-in `amplify.yml`. Set `NEXT_TELEMETRY_DISABLED=1` in build environment variables. Never add member/provider/broker credentials or a member `CONTROL_TOKEN` to this app. Choose the AWS account/region and review hosting/build costs with the owner; do not assume free hosting.
 3. Ensure the platform is static `WEB`, and the artifact is **out**, not `.next`. If automatic framework detection selects SSR, correct that before deployment. The complete prebuilt `out` artifact can alternatively be deployed as a static Amplify app without connecting Git; members never use Git in either case.
 4. Apply the checked-in `customHttp.yml` headers. Monorepo header configuration must be checked in Amplify's custom headers settings. Do not add an SPA catch-all rewrite to `/index.html`: missing JSON/release paths must stay 404, not return the homepage with 200. Preserve `.well-known` files and native JSON/JavaScript MIME types.

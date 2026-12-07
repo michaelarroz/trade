@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { infolyticsSettingsSchema, infolyticsExecutionModes } from './strategies/infolytics-settings.js';
+import { overnightSettingsSchema, overnightExecutionModes } from './strategies/overnight-settings.js';
 
 export const indices = ['SPX', 'RUT'] as const;
 export type Index = typeof indices[number];
@@ -29,19 +29,19 @@ export const snapshotSchema = z.object({
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export const configSchema = z.object({
-  schemaVersion: z.literal(1), revision: z.number().int().positive(),
+  schemaVersion: z.literal(2), revision: z.number().int().positive(),
   mode: z.enum(['SIMULATION', 'LIVE']), liveEnabled: z.boolean(),
-  strategy: z.literal('infolytics-overnight-v1'), paused: z.boolean(),
+  strategy: z.literal('overnight-condor-v1'), paused: z.boolean(),
   broker: z.enum(['tradier', 'tastytrade']), environment: z.enum(['sandbox', 'production']),
   accountId: z.string().regex(/^[A-Za-z0-9-]{1,40}$/).nullable(),
-  strategySettings: infolyticsSettingsSchema,
+  strategySettings: overnightSettingsSchema,
 }).strict().refine(c => c.strategySettings.pricing.kind === 'UNSET' ||
-  c.strategySettings.pricing.kind === infolyticsExecutionModes[c.broker])
+  c.strategySettings.pricing.kind === overnightExecutionModes[c.broker])
   .refine(c => c.mode === 'LIVE' ? c.environment === 'production' : !c.liveEnabled);
 export type Config = z.infer<typeof configSchema>;
 export const defaultConfig: Config = {
-  schemaVersion: 1, revision: 1, mode: 'SIMULATION', liveEnabled: false,
-  strategy: 'infolytics-overnight-v1', paused: true, broker: 'tradier', environment: 'sandbox',
+  schemaVersion: 2, revision: 1, mode: 'SIMULATION', liveEnabled: false,
+  strategy: 'overnight-condor-v1', paused: true, broker: 'tradier', environment: 'sandbox',
   accountId: null, strategySettings: { quantities: { SPX: 0, RUT: 0 }, supportedLevels: ['Level 1', 'Level 2', 'Level 3', 'Level 4'],
   pricing: { kind: 'UNSET' }, timing: null, risk: null },
 };

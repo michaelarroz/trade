@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import { type Config, type Snapshot, type Index } from '../src/model.js';
 import { LocalStore } from '../src/runtime/local-store.js';
 import { createEngine } from '../src/runtime/engine.js';
-import { type Fetcher, ALERT_URL, DESCRIPTION_URL } from '../src/providers/infolytics.js';
+import { type Fetcher, ALERT_PATH, DESCRIPTION_PATH } from '../src/providers/alert-api.js';
 import { snapshot, simulationConfig, start } from './helpers.js';
+
+const ALERT_URL = 'https://alerts.example.com' + ALERT_PATH;
+const DESCRIPTION_URL = 'https://alerts.example.com' + DESCRIPTION_PATH;
 
 export async function liveHarness(broker: Config['broker'] = 'tradier', index: Index = 'SPX') {
   const store = new LocalStore(':memory:'); let now = start;
@@ -22,7 +25,7 @@ export async function liveHarness(broker: Config['broker'] = 'tradier', index: I
   const calendar = [1, 2, 3].map(day => ({ date: `2026-12-0${day}`, close: `2026-12-0${day}T21:00:00Z` }));
   const http: Fetcher = async (input, init) => {
     const url = new URL(String(input)), path = url.pathname, method = init?.method ?? 'GET';
-    assert.ok(['app.infolytics.io', 'api.tradier.com', 'api.tastyworks.com'].includes(url.hostname));
+    assert.ok(['alerts.example.com', 'api.tradier.com', 'api.tastyworks.com'].includes(url.hostname));
     assert.equal(init?.redirect, 'error');
     if (String(input) === DESCRIPTION_URL) return Response.json({ version: 1, readOnly: true, pollingIntervalSeconds: 30,
       alerts: '/api/bot/alerts', webhook: { registration: '/api/bot/webhook', verification: '/api/bot/webhook/verify', test: '/api/bot/webhook/test' } });
@@ -82,7 +85,7 @@ export async function liveHarness(broker: Config['broker'] = 'tradier', index: I
     }
     throw new Error(`Unmocked ${method} ${path}`);
   };
-  const secrets = { CONTROL_TOKEN: 'fixture-private-control-token-long-enough', TRADE_ALERT_API_KEY: 'fixture-provider', WEBHOOK_ID: 'fixture-webhook',
+  const secrets = { CONTROL_TOKEN: 'fixture-private-control-token-long-enough', TRADE_ALERT_API_KEY: 'fixture-provider', TRADE_ALERT_API_ORIGIN: 'https://alerts.example.com', WEBHOOK_ID: 'fixture-webhook',
     WEBHOOK_SIGNING_SECRET: 'whsec_fixture_only', TRADIER_ACCESS_TOKEN: 'fixture-tradier', TASTYTRADE_CLIENT_SECRET: 'fixture-client', TASTYTRADE_REFRESH_TOKEN: 'fixture-refresh' };
   const engine = await createEngine(store, secrets, http, () => now);
   await engine.configure(config, 1); await engine.baseline(); now += 30000; current = snapshot(now);

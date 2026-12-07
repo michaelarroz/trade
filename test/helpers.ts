@@ -1,7 +1,7 @@
 import { type Alert, type Calendar, type Config, type Index, type Snapshot, defaultConfig } from '../src/model.js';
 import { LocalStore } from '../src/runtime/local-store.js';
 import { Coordinator } from '../src/coordinator.js';
-import { InfolyticsProvider, type Fetcher } from '../src/providers/infolytics.js';
+import { AlertApiProvider, type Fetcher } from '../src/providers/alert-api.js';
 import { SimulationBroker } from '../src/brokers/simulation.js';
 import calendarData from '../fixtures/calendar.json';
 
@@ -44,7 +44,7 @@ export async function harness(path = ':memory:', autoFill = false) {
     calls++; if (init?.headers && new Headers(init.headers).get('Authorization') !== 'Bearer simulation-provider-fixture') throw new Error('missing auth');
     return Response.json({ ...current, generatedAt: new Date(now).toISOString() }, { status });
   };
-  const provider = new InfolyticsProvider(store, 'simulation-provider-fixture', http);
+  const provider = new AlertApiProvider(store, 'simulation-provider-fixture', 'https://alerts.example.com', http);
   const broker = new SimulationBroker(store, autoFill);
   const engine = new Coordinator(store, provider, broker, calendar, () => now);
   await engine.configure({ ...simulationConfig(), paused: true }, 1);

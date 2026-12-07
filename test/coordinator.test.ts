@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Coordinator, type Intent } from '../src/coordinator.js';
 import { LocalStore } from '../src/runtime/local-store.js';
-import { InfolyticsProvider } from '../src/providers/infolytics.js';
+import { AlertApiProvider } from '../src/providers/alert-api.js';
 import { SimulationBroker } from '../src/brokers/simulation.js';
 import { harness, notification, snapshot, calendar } from './helpers.js';
 import { key, schedule, type Task } from '../src/storage.js';
@@ -60,7 +60,7 @@ test('crash after POST, empty eventual history and restart recover without anoth
   const count = await h.store.atomic(async tx => (await tx.list({ prefix: 'simorder:' })).size); assert.equal(count, 2);
   h.store.close();
   const store = new LocalStore(path); const broker = new SimulationBroker(store); broker.hideHistory = true;
-  const engine = new Coordinator(store, new InfolyticsProvider(store, 'simulation-provider-fixture', h.http), broker, calendar, h.now);
+  const engine = new Coordinator(store, new AlertApiProvider(store, 'simulation-provider-fixture', 'https://alerts.example.com', h.http), broker, calendar, h.now);
   await engine.recovery(); h.advance(); await engine.runDue();
   assert.ok((await engine.snapshot()).intents.some(i => i.state === 'UNKNOWN'));
   broker.hideHistory = false; h.advance(); await engine.runDue();

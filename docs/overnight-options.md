@@ -1,6 +1,8 @@
-# Infolytics strategy policy
+# Overnight options strategy policy
 
-These settings belong only to `infolytics-overnight-v1`. The framework must not apply them to another strategy. Selecting a future strategy will require that adapter's own settings schema, execution policies, provider contract and tests. No such strategies are currently selectable.
+This is a technical execution policy, not a named alert service. A provider must implement the documented API and signed webhook contract. An API key alone does not establish compatibility.
+
+These settings belong only to `overnight-condor-v1`. The framework must not apply them to another strategy. Selecting a future strategy will require that adapter's own settings schema, execution policies, provider contract and tests. No such strategies are currently selectable.
 
 ## Decision and allocation
 
@@ -8,7 +10,7 @@ Use the authorized API's exact `action=TRADE`, never `appAction`. No sublevel re
 
 ## Member key and instructions
 
-Select this strategy and run `npm run cli -- strategy-guide`. Enter your individual Infolytics key through `npm run cli -- secret TRADE_ALERT_API_KEY`, then restart the receiver and run `npm run cli -- provider-check`. Follow [setup.md](setup.md) for baseline and signed callback verification. The API supplies shared strategy alerts, not your broker credentials, account, sizing or configuration instructions. This repository supplies the setup instructions for your agent. No member needs the original owner's app, chats or private files. These requirements belong to this strategy; future providers must define their own credential and onboarding contracts.
+Select this strategy and run `npm run cli -- strategy-guide`. Set your provider’s HTTPS origin through `npm run cli -- secret TRADE_ALERT_API_ORIGIN` and your individual key through `npm run cli -- secret TRADE_ALERT_API_KEY`, then restart the receiver and run `npm run cli -- provider-check`. Follow [setup.md](setup.md) for baseline and signed callback verification. The API supplies shared strategy alerts, not your broker credentials, account, sizing or configuration instructions. This repository supplies the setup instructions for your agent. No member needs the original owner's app, chats or private files. These requirements belong to this strategy; future providers must define their own credential and onboarding contracts.
 
 Resolve both latest records with the same `alertDate` and `expirationDate`. Null, missing, stale or mismatched counterpart data is unresolved, even when that index's configured quantity is zero. Valid matching SKIP or an explicit zero quantity excludes that index. Invalid schema, dates or connectivity never enlarge the other side.
 
@@ -27,7 +29,7 @@ Freeze pair, eligibility, quantities and configuration revision atomically befor
 
 ## Execution settings for this strategy
 
-| Selected broker | Infolytics execution policy |
+| Selected broker | Overnight Options execution policy |
 |---|---|
 | Tradier | One four-leg **Day market** order. No limit-price option and no guaranteed minimum credit. |
 | tastytrade | One four-leg **Day net-credit limit**, with a persisted step-down ladder. No market fallback. |

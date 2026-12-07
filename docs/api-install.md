@@ -26,8 +26,8 @@ If the agent already has folder and terminal access, adding a sidebar project mu
 
 - `config.schema.json`: current configuration shape and broker-specific pricing constraints. Additional runtime validation still applies.
 - `control.schema.json`: generated from the installed runtime's actual command validator. This is the member backend contract, **not** a POST endpoint on the publisher site.
-- `alerts.schema.json` and `docs/provider-contract.md`: the implemented Infolytics snapshot and signed callback contract. More providers require working adapters and full validation, not arbitrary URLs.
-- `strategies.json`: implemented strategies and their supported execution policies. Only Infolytics is currently implemented; do not display future strategies as available.
+- `alerts.schema.json` and `docs/provider-contract.md`: the implemented Overnight Options snapshot and signed callback contract. More providers require working adapters and full validation, not arbitrary URLs.
+- `strategies.json`: implemented strategies and their supported execution policies. Only Overnight Options is currently implemented; do not display future strategies as available.
 - `instructions.json`: ordered steps, required approvals, trusted destinations and links to operations/recovery instructions.
 
 Use the CLI from the member installation for sensitive operations. It reads the private control token without putting it in shell arguments. Its `UTA_URL` must be the member's runtime, never the instructions site. A syntactically valid command does not override ownership, readiness, revision or activation gates.

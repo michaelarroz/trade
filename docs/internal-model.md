@@ -1,8 +1,8 @@
 # Internal mobile simulation model
 
-This is a separate, working React interface and simulation backend for internal testing. It is not the public instructions website, the live Infolytics engine or a released multi-strategy live trading dashboard. No broker connection, broker credentials, provider credentials or live activation path exists in this model. Its bundle includes no broker transport. It accepts synthetic events only and assumes an immediate full fill at the synthetic price. It does not model real market hours, fees, liquidity, slippage, partial fills or execution recovery.
+This is a separate, working React interface and simulation backend for internal testing. It is not the public instructions website, the live Overnight Options engine or a released multi-strategy live trading dashboard. No broker connection, broker credentials, provider credentials or live activation path exists in this model. Its bundle includes no broker transport. It accepts synthetic events only and assumes an immediate full fill at the synthetic price. It does not model real market hours, fees, liquidity, slippage, partial fills or execution recovery.
 
-It saves up to 30 declarative strategies and can evaluate several simultaneously. Supported examples are buy-only stocks, ETFs and long options with a fixed 100 multiplier. A rule matches an exact feed identifier, instrument and symbol; it uses an explicitly configured quantity and maximum purchase cost. No JavaScript, natural-language trading instructions or arbitrary orders are evaluated. Futures, crypto, shorting, spreads and exits are not implemented here. Existing Infolytics execution remains in the separate runtime, with its original allocation and broker policies.
+It saves up to 30 declarative strategies and can evaluate several simultaneously. Supported examples are buy-only stocks, ETFs and long options with a fixed 100 multiplier. A rule matches an exact feed identifier, instrument and symbol; it uses an explicitly configured quantity and maximum purchase cost. No JavaScript, natural-language trading instructions or arbitrary orders are evaluated. Futures, crypto, shorting, spreads and exits are not implemented here. Existing Overnight Options execution remains in the separate runtime, with its original allocation and broker policies.
 
 ## Run locally
 
@@ -49,7 +49,7 @@ Event fields: `id`, `sourceTradeId`, `feed`, `synthetic: true`, `occurredAt`, `e
 
 IDs are scoped by feed. An exact duplicate returns the existing receipt without another simulated fill. Reusing an event ID with changed data returns 409. A consumed `sourceTradeId` cannot trade again under a new event ID, even after rule changes. Paused, disabled and unmatched alerts are consumed too; there is no historical backfill on resume. The database retains guards and stops accepting new receipts at 5,000. The Activity screen displays only the last 100. No periodic polling or scheduler is needed for these immediate synthetic fills. The live engine still needs durable timers for pending orders.
 
-This webhook is deliberately different from the real Infolytics notification contract. Do not register it with a real alert provider. An arbitrary provider needs an explicitly tested adapter before integration.
+This webhook is deliberately different from the real Overnight Options notification contract. Do not register it with a real alert provider. An arbitrary provider needs an explicitly tested adapter before integration.
 
 ## Separate Cloudflare internal deployment
 
@@ -65,4 +65,4 @@ The lab owner controls its synthetic configurations and database. It is not a ce
 
 ## Before any future live multi-strategy release
 
-Implement broker-specific instrument validation, previews, account permissions, market calendars, cross-strategy reservations and order lifecycle/recovery for each instrument. Preserve persistent claims before all money-moving operations. Require review and activation per exact configuration and never retry an uncertain submission blindly. The internal model's simulated purchase-cost check does not replace these requirements. The existing Infolytics live engine is not changed by a model configuration.
+Implement broker-specific instrument validation, previews, account permissions, market calendars, cross-strategy reservations and order lifecycle/recovery for each instrument. Preserve persistent claims before all money-moving operations. Require review and activation per exact configuration and never retry an uncertain submission blindly. The internal model's simulated purchase-cost check does not replace these requirements. The existing Overnight Options live engine is not changed by a model configuration.

@@ -1,3 +1,4 @@
+import { assertCompatibleLedger } from './compatibility.js';
 import { z } from 'zod';
 import { type Store, key } from '../storage.js';
 import { configSchema, requireThat } from '../model.js';
@@ -26,12 +27,13 @@ export async function restore(store: Store, token: string, envelope: unknown) {
   catch { throw new Error('INVALID_BACKUP_OR_CONTROL_SECRET'); }
   const data = archiveSchema.parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
   const entries = new Map(data.entries); requireThat(entries.size === data.entries.length && ![...entries.keys()].some(k => excluded.has(k)), 'BACKUP_KEYS_INVALID');
+  assertCompatibleLedger(entries);
   const config = configSchema.parse(entries.get('config'));
   // An authenticated archive must still retain every guard attached to a claimed intent.
   for (const [storageKey, value] of entries) if (storageKey.startsWith('intent:')) {
     const i = value as Intent;
     requireThat(i.id && storageKey === `intent:${i.id}` && i.config?.strategy && i.alert?.symbol && i.alert.expirationDate && i.alert.sourceTradeId, 'BACKUP_INTENT_INVALID');
-    const namespace = `infolytics:${i.config.strategy}`;
+    const namespace = `alert-api:${i.config.strategy}`;
     requireThat(entries.get(key('guard', namespace, i.alert.symbol, i.alert.expirationDate)) === i.id &&
       entries.get(key('source', namespace, i.alert.sourceTradeId)) === i.id, 'BACKUP_TRADE_GUARD_MISSING');
   }

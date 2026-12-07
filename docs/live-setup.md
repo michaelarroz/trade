@@ -1,6 +1,6 @@
 # Member live setup
 
-This guide is for your own agent and your own installation. Read [the disclaimer](../DISCLAIMER.md). This independent MIT project is not operated or endorsed by Infolytics or your broker. Its contributors are not financial advisers. You choose and control your account, settings, hosting and activation.
+This guide is for your own agent and your own installation. Read [the disclaimer](../DISCLAIMER.md). This independent MIT project is not operated or endorsed by any strategy provider or broker. Its contributors are not financial advisers. You choose and control your account, settings, hosting and activation.
 
 Live routing exists in the code. Development tests use mocked broker responses; they cannot establish your account's permissions, quote entitlement, actual fills or hosting reliability. The setup checks below run against your own authorized integrations before activation. A successful preview does not guarantee a fill.
 
@@ -18,7 +18,7 @@ npm run validate
 npm run test:runtime
 npm run demo
 npm run cli -- setup
-npm run cli -- select-strategy infolytics-overnight-v1
+npm run cli -- select-strategy overnight-condor-v1
 npm run cli -- strategy-guide
 ```
 
@@ -35,7 +35,7 @@ npm run cli -- select-broker tradier production YOUR_ACCOUNT_ID
 
 For tastytrade, replace `tradier` with `tastytrade`. These edit the local draft only. LIVE requires the production environment. The running service remains inactive until explicit activation.
 
-Review `.local/config.json` against `config.schema.json` and [the strategy guide](infolytics.md). Keep `paused=true` and `liveEnabled=false` while configuring. Choose SPX/RUT base quantities; matching-day eligibility can halve both allocations. Tradier's Infolytics pricing is `{"kind":"MARKET"}`. tastytrade uses the proposed 1.95 start, 0.05 decrement, 5-second scheduling target, and SPX 1.40 / RUT 1.35 floors, subject to your review.
+Review `.local/config.json` against `config.schema.json` and [the strategy guide](overnight-options.md). Keep `paused=true` and `liveEnabled=false` while configuring. Choose SPX/RUT base quantities; matching-day eligibility can halve both allocations. Tradier's Overnight Options pricing is `{"kind":"MARKET"}`. tastytrade uses the proposed 1.95 start, 0.05 decrement, 5-second scheduling target, and SPX 1.40 / RUT 1.35 floors, subject to your review.
 
 Choose entry-open, last-entry and cancellation offsets relative to the broker calendar's cash close, plus quote-age, contract, modeled-loss, fee and buying-power limits. This release routes regular-session Day orders only. The cancellation offset must be at most 15 minutes after cash close; the entry cutoff must be earlier than or equal to cancellation. It does not enable Curb or overnight-session routing. The member/agent must confirm broker support for the intended window. Real-time quote checks and previews continue before entry/repricing.
 
@@ -43,11 +43,12 @@ For market orders, the modeled wing-width risk estimate is not a guaranteed loss
 
 ## 3. Enter credentials privately
 
-Obtain your individual Infolytics API key privately from Infolytics. It gives alert and webhook access; it does not provide broker credentials or bot configuration instructions. This repository supplies the instructions.
+Obtain the HTTPS API origin and your individual API key privately from your chosen alert provider. Its API and signed webhook must implement [the supported contract](provider-contract.md). No provider address is built into the code. It gives alert and webhook access; it does not provide broker credentials or bot configuration instructions. This repository supplies the instructions.
 
 Use private terminal prompts:
 
 ```sh
+npm run cli -- secret TRADE_ALERT_API_ORIGIN
 npm run cli -- secret TRADE_ALERT_API_KEY
 npm run cli -- secret TRADIER_ACCESS_TOKEN
 # For tastytrade instead of the Tradier token:

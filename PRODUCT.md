@@ -5,7 +5,7 @@ Independent MIT-licensed software and self-contained instructions for people who
 ## Surfaces
 
 - Public website: read-only Next.js instructions, verified source downloads and the maintainer repository link. No member login, credentials, configuration, trading runtime or database. The current repository is private; public source bundles remain available without GitHub access.
-- Personal runtime: the member's own Cloudflare Worker and SQLite Durable Object, or local SQLite installation. Existing live execution supports Infolytics only, with Tradier MARKET and tastytrade LADDER rules.
+- Personal runtime: the member's own Cloudflare Worker and SQLite Durable Object, or local SQLite installation. Existing live execution supports Overnight Options only, with Tradier MARKET and tastytrade LADDER rules.
 - Internal working model: a separate simulation-only mobile interface for testing concurrent saved strategies, webhook receipts and shared simulated risk limits. It must never accept broker credentials or claim that a practice result is a real fill. Its database and deployment must be separate from both publisher and live runtime.
 
 ## User decisions already supplied

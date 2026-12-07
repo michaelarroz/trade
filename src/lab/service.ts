@@ -1,6 +1,6 @@
 import type { Store } from '../storage.js';
 import { key } from '../storage.js';
-import { digest } from '../providers/infolytics.js';
+import { digest } from '../providers/alert-api.js';
 import { requireThat } from '../model.js';
 import { labConfigSchema, labDefaults, labEventSchema, type LabConfig, type LabReceipt, type LabDecision, type LabSnapshot } from './model.js';
 

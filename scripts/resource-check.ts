@@ -1,7 +1,7 @@
 import { LocalStore } from '../src/runtime/local-store.js';
 import type { Store, Tx } from '../src/storage.js';
 import { Coordinator } from '../src/coordinator.js';
-import { InfolyticsProvider } from '../src/providers/infolytics.js';
+import { AlertApiProvider } from '../src/providers/alert-api.js';
 import { SimulationBroker } from '../src/brokers/simulation.js';
 import { start, snapshot, simulationConfig, calendar, notification } from '../test/helpers.js';
 
@@ -20,7 +20,7 @@ const metered: Store = { atomic: fn => database.atomic(async raw => {
   return result;
 }) };
 let now = start, enabled = false;
-const provider = new InfolyticsProvider(metered, 'resource-simulation-fixture', async () => {
+const provider = new AlertApiProvider(metered, 'resource-simulation-fixture', 'https://alerts.example.com', async () => {
   fetches++; return Response.json({ ...snapshot(now), data: enabled ? snapshot(now).data : [] });
 });
 const engine = new Coordinator(metered, provider, new SimulationBroker(metered), calendar, () => now);

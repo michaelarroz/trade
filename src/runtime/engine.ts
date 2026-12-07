@@ -1,13 +1,14 @@
+import { assertCompatibleLedger } from './compatibility.js';
 import { Coordinator } from '../coordinator.js';
 import { type Store } from '../storage.js';
 import { configSchema, defaultConfig } from '../model.js';
-import { digest, InfolyticsProvider, type Fetcher } from '../providers/infolytics.js';
+import { digest, AlertApiProvider, type Fetcher } from '../providers/alert-api.js';
 import { SimulationBroker } from '../brokers/simulation.js';
 import { TradierConnection, TastytradeConnection } from '../brokers/connections.js';
 import { LiveBroker } from '../brokers/live.js';
 
 export interface RuntimeSecrets {
-  CONTROL_TOKEN?: string; TRADE_ALERT_API_KEY?: string; WEBHOOK_SIGNING_SECRET?: string; WEBHOOK_ID?: string;
+  CONTROL_TOKEN?: string; TRADE_ALERT_API_KEY?: string; TRADE_ALERT_API_ORIGIN?: string; WEBHOOK_SIGNING_SECRET?: string; WEBHOOK_ID?: string;
   TRADIER_ACCESS_TOKEN?: string; TASTYTRADE_CLIENT_SECRET?: string; TASTYTRADE_REFRESH_TOKEN?: string;
 }
 async function cipherKey(control: string) {
@@ -17,6 +18,10 @@ async function cipherKey(control: string) {
 export async function createEngine(store: Store, secrets: RuntimeSecrets, http: Fetcher = fetch, clock = Date.now) {
   const fingerprint = await digest(JSON.stringify(secrets));
   await store.atomic(async tx => {
+    assertCompatibleLedger(new Map<string, unknown>([
+      ['config', await tx.get('config')], ['storageSchema', await tx.get('storageSchema')],
+      ...await tx.list({ prefix: 'guard:' }), ...await tx.list({ prefix: 'source:' }), ...await tx.list({ prefix: 'intent:' }),
+    ]));
     const previous = await tx.get<string>('credentialFingerprint');
     if (previous !== fingerprint) {
       const config = configSchema.parse(await tx.get('config') ?? defaultConfig);
@@ -39,7 +44,7 @@ export async function createEngine(store: Store, secrets: RuntimeSecrets, http: 
     await store.atomic(tx => tx.put('oauthRefresh', { iv: [...iv], bytes: [...new Uint8Array(bytes)] }));
   });
   const simulation = new SimulationBroker(store);
-  return new Coordinator(store, new InfolyticsProvider(store, secrets.TRADE_ALERT_API_KEY ?? '', http), config =>
+  return new Coordinator(store, new AlertApiProvider(store, secrets.TRADE_ALERT_API_KEY ?? '', secrets.TRADE_ALERT_API_ORIGIN ?? '', http), config =>
     config.mode === 'SIMULATION' ? simulation : new LiveBroker(store, config, config.broker === 'tradier' ? tradier : tasty, clock),
   { simulationOnly: true, sessions: [] }, clock);
 }

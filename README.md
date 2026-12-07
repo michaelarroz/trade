@@ -2,7 +2,7 @@
 
 An independent, agent-operated trading automation framework for personal installations. Configure it through Codex or Claude Code and an authenticated CLI. A separate React/Next.js publisher app provides public installation and configuration resources for agents, with a readable setup guide and source links. A separate mobile simulation model supports internal testing. There is no shared trading account or paid LLM runtime dependency.
 
-**Live broker routing is implemented for the Infolytics strategy: Tradier market orders and tastytrade step-down credit orders.** New installations start paused in simulation. A member selects LIVE mode, configures their own production account, passes current preflight checks, and explicitly approves activation. Editing `liveEnabled` is not an activation method.
+**Live broker routing is implemented for the Overnight Options strategy: Tradier market orders and tastytrade step-down credit orders.** New installations start paused in simulation. A member selects LIVE mode, configures their own production account, passes current preflight checks, and explicitly approves activation. Editing `liveEnabled` is not an activation method.
 
 **Independent project · No financial advice · Your installation, your decisions.** This project is not officially owned, operated, sponsored, or endorsed by strategy providers or brokers. We are not financial advisers. We provide code and instructions for your own agent to build upon; you control setup, hosting, credentials, configuration, and trading decisions. Use is at your own risk. Read [DISCLAIMER.md](DISCLAIMER.md). The project uses the [MIT License](LICENSE).
 
@@ -10,7 +10,9 @@ An independent, agent-operated trading automation framework for personal install
 
 ## Repositories
 
-The public bot project is [michaelarroz/trade](https://github.com/michaelarroz/trade). Anyone can read, download or fork it; changes to the original repository require maintainer permission. The separate `insideoptions/trade` repository supplies the instructions website hosted on AWS Amplify. Only its static website output is deployed; members run their own trading runtime.
+The public bot project is [michaelarroz/trade](https://github.com/michaelarroz/trade). Anyone can read, download or fork it; changes to the original repository require maintainer permission. The private publisher repository supplies the instructions website hosted on AWS Amplify. Only its static website output is deployed; members run their own trading runtime.
+
+**Release 0.3 uses configuration/storage revision 2.** It is not an in-place upgrade for older installations. Keep existing runtimes and ledgers intact; read [upgrade boundaries](docs/operations.md) before changing an existing bot. No provider address is preconfigured.
 
 ## Give this to your agent
 
@@ -32,7 +34,7 @@ The public site distributes instructions, schemas and a versioned installation b
 
 Run `npm run lab:dev` and open `http://127.0.0.1:8790` to test the separate mobile simulation interface. It saves multiple stock/ETF/long-option rules, processes synthetic webhook events, enforces shared simulated limits and keeps durable receipts. It uses its own SQLite database and has no broker transport or live activation. The examples are synthetic, not recommendations. Read [internal model](docs/internal-model.md) for its API, limitations and separate Cloudflare deployment procedure.
 
-This is not a released multi-strategy live dashboard. The existing live-capable Infolytics runtime still uses the CLI and its original broker-specific policies. Additional live strategies, instruments and mobile controls require further broker lifecycle and shared-account risk work. No live orders or cloud deployment are part of local model testing.
+This is not a released multi-strategy live dashboard. The existing live-capable Overnight Options runtime still uses the CLI and its original broker-specific policies. Additional live strategies, instruments and mobile controls require further broker lifecycle and shared-account risk work. No live orders or cloud deployment are part of local model testing.
 
 ## Verify locally
 
@@ -44,15 +46,15 @@ npm run validate
 npm run test:runtime
 npm run demo
 npm run cli -- setup
-npm run cli -- strategy-guide infolytics-overnight-v1
+npm run cli -- strategy-guide overnight-condor-v1
 ```
 
 The tests and demo use synthetic evidence and mocked HTTP, including tests of the live request paths. They do not place broker orders. No member API key or broker credentials are included. Read [validation boundaries](docs/validation.md): the live paths have not been certified with an actual broker account or hosted production installation during development.
 
 ## Included
 
-- Strategy registry with **Infolytics as the only implemented strategy**. Its settings, allocation, timing and execution policy are separate from the framework. Future strategies require their own tested adapters.
-- Individual Infolytics API key, authenticated API checks, signed durable webhook receipt, baseline protection and notification-driven fetching.
+- Strategy registry with **Overnight Options as the only implemented strategy**. Its settings, allocation, timing and execution policy are separate from the framework. Future strategies require their own tested adapters.
+- User-configured provider origin and individual alert API key, authenticated API checks, signed durable webhook receipt, baseline protection and notification-driven fetching.
 - Tradier production market submission and cancellation; tastytrade production submission, native PUT replacement and cancellation. Explicit account validation, broker-listed instruments, fresh quotes, broker calendar and order previews.
 - Durable allocation, source/expiration guards, immutable dispatch records, replacement lineage, actual fill normalization, unknown-outcome recovery and deadline cancellation.
 - Member-controlled activation tied to a reviewed configuration. Pause preserves reconciliation/cancellation. Configuration or credential changes revoke activation.
@@ -68,7 +70,7 @@ The tests and demo use synthetic evidence and mocked HTTP, including tests of th
 | [Live setup](docs/live-setup.md) | Member-controlled path from installation to live activation |
 | [Member agent prompt](docs/member-agent-prompt.txt) | Copy/paste instructions for a nontechnical member |
 | [Basic setup](docs/setup.md) | Local service, secrets, configuration and commands |
-| [Infolytics](docs/infolytics.md) | Allocation, timing, pricing and risk rules |
+| [Overnight Options](docs/overnight-options.md) | Allocation, timing, pricing and risk rules |
 | [Provider contract](docs/provider-contract.md) | Authorized API and signed webhook protocol |
 | [Brokers](docs/brokers.md) | Broker authentication, execution and recovery boundaries |
 | [Deployment](docs/deployment.md) | Personal Worker, secrets and operating limits |
