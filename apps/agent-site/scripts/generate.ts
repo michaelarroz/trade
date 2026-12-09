@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { commandSchema } from '../../../src/control.js';
 import { snapshotSchema } from '../../../src/model.js';
 import { strategyRegistry } from '../../../src/strategies/registry.js';
+import { agentToolDefinitions } from '../../../src/agent/http.js';
 import { validateBundle } from './install.mjs';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -62,6 +63,7 @@ for (const file of files.filter(file => /^(docs\/|README\.md$|AGENTS\.md$|CLAUDE
 }
 await resource('control.schema.json', json(z.toJSONSchema(commandSchema)), 'application/json');
 await resource('alerts.schema.json', json(z.toJSONSchema(snapshotSchema)), 'application/json');
+await resource('agent-tools.json', json({ tools: agentToolDefinitions, ownerApprovalRequired: true, runtimeOnly: true }), 'application/json');
 await resource('install.mjs', installer, 'text/javascript; charset=utf-8');
 await resource('installation.json', json({ format: 'uta-source-bundle-v1', releaseId, files }), 'application/json');
 
@@ -117,13 +119,18 @@ const instructions = {
     { id: 'choose', action: 'Explain that installation passed and trading remains off. Confirm the chosen provider supplies both an authenticated alert API and a signed webhook, check its supported adapter, then ask for the broker. Do not end at a technical test report.', catalog: `${prefix}/strategies.json` },
     { id: 'configure', action: 'Guide private credentials, explicit account and settings using the selected strategy guide and member live setup. Run commands only in the member installation.', document: `${prefix}/docs/live-setup.md` },
     { id: 'host', action: 'Follow the full Cloudflare guide. Perform technical setup for the member: authentication handoff, prepared configuration, approved deployment, SQLite provisioning, private secret upload and deployed checks. The member must still sign in, authorize access, enter credentials privately and approve hosting; never promise account creation is their only step. The public site cannot receive alerts or run the bot.', document: `${prefix}/docs/cloudflare-setup.md` },
+    { id: 'phone', action: 'Offer the optional member-owned MCP/OAuth connection. Follow the mobile agent guide, obtain exact approved callbacks, privately provide the owner key, and verify the actual phone client while trading is paused. The agent must never enter the owner key or approve a proposal on the member’s behalf.', document: `${prefix}/docs/mobile-agents.md` },
     { id: 'activate', action: 'Complete integration verification, baseline and current preflight. Present the exact proposal and wait for explicit member live-trading approval. An unavailable prerequisite stays blocked.', document: `${prefix}/docs/live-setup.md` },
-    { id: 'operate', action: 'Use the member installation CLI or its authenticated API directly. Preserve all durable state and guards across upgrades; never overwrite an existing installation with the bootstrap installer.', document: `${prefix}/docs/operations.md` },
+    { id: 'operate', action: 'Use the member connection for routine phone controls or the CLI for technical maintenance. Preserve all durable state and guards across upgrades; never overwrite an existing installation with the bootstrap installer.', document: `${prefix}/docs/operations.md` },
   ],
   memberControl: { origin: 'The member-owned runtime origin, never this public site',
     method: 'POST', path: '/control', authentication: 'Private member CONTROL_TOKEN as Bearer header; use the CLI to keep it out of chat and command arguments.',
     schema: `${prefix}/control.schema.json`, health: '/health',
     warning: 'A valid JSON shape is not authorization. Runtime readiness, revisions and approval gates still apply.' },
+  mobileAgents: { optional: true, publicPublisherHasMcp: false, memberRuntimePath: '/mcp', httpPath: '/agent/api', openapiPath: '/agent/openapi.json',
+    authentication: 'OAuth authorization code with S256 PKCE, exact resource binding and approved-callback DCR. No anonymous or shared service access.',
+    guide: `${prefix}/docs/mobile-agents.md`, tools: `${prefix}/agent-tools.json`,
+    readiness: 'Local protocol and persistence tests only. Real hosted ChatGPT/Claude connections and the intended mobile client require member setup verification.' },
 };
 await resource('instructions.json', json(instructions), 'application/json');
 const paths = Object.fromEntries(['manifest', 'instructions', 'strategies', 'config.schema', 'control.schema', 'alerts.schema'].map(name => [

@@ -63,3 +63,9 @@ Reviewed December 6, 2026 against Cloudflare's documentation and the installed W
 - [workers.dev routing](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/): a custom domain is not required for initial setup. Cloudflare recommends a route or custom domain for production and describes workers.dev as intended for personal/hobby use. Verify actual signed provider delivery before relying on any chosen endpoint; platform filtering or account restrictions can block automated clients.
 
 Do not promise that account creation alone guarantees unattended setup, that a free endpoint is suitable for live trading, or that all accounts avoid additional Cloudflare verification. The acceptance evidence is the member's actual deployment, authenticated API check and signed webhook test, followed by the independent live-activation review.
+
+## Connect a phone agent before the final activation review
+
+Once the member-owned runtime is deployed, follow [mobile agents](mobile-agents.md) to configure the optional MCP/OAuth connection on that same runtime. The public instructions website is not the connection endpoint. Obtain each agent service's exact callback, prepare the private owner key without reading it into agent output, and get member approval before uploading the additional settings. Setting/changing runtime secrets revokes activation and baseline proofs; finish webhook, baseline and preflight verification afterward.
+
+The member signs in to their chosen agent, grants access and stores their owner key privately. Verify status and pause from the actual intended phone while trading remains paused. Agent/service plan limitations are real setup blockers, not a reason to expose unauthenticated controls. The dedicated review pages are hosted only in the member's runtime, with no publisher account, shared database or project-operated relay.

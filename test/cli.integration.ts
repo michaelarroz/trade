@@ -42,6 +42,17 @@ test('real CLI setup and authenticated local server keep safe defaults and rejec
     assert.deepEqual(Object.keys(captured.values).sort(), ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', 'TRADE_ALERT_API_ORIGIN', 'TRADIER_ACCESS_TOKEN']);
     assert.ok(!JSON.stringify(captured.argv).includes('fixture-'));
     assert.ok(!JSON.stringify(upload).includes('fixture-'));
+    await writeFile(join(dir, 'callbacks.json'), JSON.stringify(['https://agent.example.com/callback']));
+    const agent = await invoke('agent-setup', 'https://personal-bot.example.com', 'callbacks.json');
+    assert.equal(agent.uploaded, false); assert.equal(agent.mcp, 'https://personal-bot.example.com/mcp');
+    const ownerKey = (await readFile(join(dir, '.local/agent-owner-key.txt'), 'utf8')).trim();
+    assert.equal(ownerKey.length, 64); assert.equal((await stat(join(dir, '.local/agent-owner-key.txt'))).mode & 0o077, 0);
+    assert.ok(!JSON.stringify(agent).includes(ownerKey));
+    await invoke('upload-secrets', '--confirm');
+    const agentUpload = JSON.parse(await readFile(join(dir, '.local/upload-fixture.json'), 'utf8'));
+    assert.equal(agentUpload.values.AGENT_OWNER_KEY, ownerKey); assert.ok(!JSON.stringify(agentUpload.argv).includes(ownerKey));
+    const again = await invoke('agent-setup', 'https://personal-bot.example.com', 'callbacks.json');
+    assert.equal(again.privateOwnerKeyFile, null); assert.equal(again.ownerKeyAlreadyConfigured, true);
     await writeFile(secretPath, JSON.stringify(savedSecrets), { mode: 0o600 });
     server = spawn(process.execPath, [cli, 'serve'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
     await new Promise<void>((res, rej) => {

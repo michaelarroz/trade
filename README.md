@@ -1,6 +1,6 @@
 # Open Source Tradebot
 
-An independent, agent-operated trading automation framework for personal installations. Configure it through Codex or Claude Code and an authenticated CLI. A separate React/Next.js publisher app provides public installation and configuration resources for agents, with a readable setup guide and source links. A separate mobile simulation model supports internal testing. There is no shared trading account or paid LLM runtime dependency.
+An independent, agent-operated trading automation framework for personal installations. Initial setup uses a coding agent and an authenticated CLI. After setup, connect a compatible phone agent directly to your own runtime through optional MCP/OAuth or the documented HTTP tool interface for routine management. A separate React/Next.js publisher app provides public installation and configuration resources for agents, with a readable setup guide and source links. A separate mobile simulation model supports internal testing. There is no shared trading account or paid LLM runtime dependency.
 
 **Live broker routing is implemented for the Overnight Options strategy: Tradier market orders and tastytrade step-down credit orders.** New installations start paused in simulation. A member selects LIVE mode, configures their own production account, passes current preflight checks, and explicitly approves activation. Editing `liveEnabled` is not an activation method.
 
@@ -34,7 +34,13 @@ The public site distributes instructions, schemas and a versioned installation b
 
 Run `npm run lab:dev` and open `http://127.0.0.1:8790` to test the separate mobile simulation interface. It saves multiple stock/ETF/long-option rules, processes synthetic webhook events, enforces shared simulated limits and keeps durable receipts. It uses its own SQLite database and has no broker transport or live activation. The examples are synthetic, not recommendations. Read [internal model](docs/internal-model.md) for its API, limitations and separate Cloudflare deployment procedure.
 
-This is not a released multi-strategy live dashboard. The existing live-capable Overnight Options runtime still uses the CLI and its original broker-specific policies. Additional live strategies, instruments and mobile controls require further broker lifecycle and shared-account risk work. No live orders or cloud deployment are part of local model testing.
+This is not a released multi-strategy live dashboard. The live-capable Overnight Options runtime retains its broker-specific policies and has a separate optional agent connection for phone management; it does not use the model's UI or database. Additional live strategies and instruments require further broker lifecycle and shared-account risk work. No live orders or cloud deployment are part of local model testing.
+
+## Phone management through your own agent
+
+Follow [mobile agent setup](docs/mobile-agents.md) to connect ChatGPT, Claude or another compatible agent to your own HTTPS runtime. The standards-based connection supports status, recorded orders/fills, pause, deactivation, disconnect, and proposals for settings, resume, activation or bot-owned cancellation. Sensitive changes require the member to authenticate and approve on their own phone; an agent cannot approve its own proposal. No broker keys or administrator control token are supplied to the connected agent.
+
+This connection is off until configured. Account setup, credential changes, deployments and upgrades still require the authorized technical setup process. Protocol and persistence tests are local simulations; actual hosted ChatGPT/Claude connections and each intended mobile client must be verified before handoff. Compatibility with every plan or phone app is not guaranteed. The public instructions website remains read-only.
 
 ## Verify locally
 
@@ -76,6 +82,7 @@ The tests and demo use synthetic evidence and mocked HTTP, including tests of th
 | [Deployment](docs/deployment.md) | Personal Worker, secrets and operating limits |
 | [Cloudflare walkthrough](docs/cloudflare-setup.md) | Complete member-owned setup sequence, from download to verification |
 | [Internal model](docs/internal-model.md) | Separate mobile simulation, saved rules and signed synthetic webhooks |
+| [Mobile agents](docs/mobile-agents.md) | Connect a phone agent to the member runtime, private approvals and compatibility checks |
 | [Operations](docs/operations.md) | Pause, recovery, backups, upgrades and removal |
 | [Architecture](docs/architecture.md) | Modules, persistence and extension boundaries |
 | [Validation](docs/validation.md) | Tests and external validation still required |

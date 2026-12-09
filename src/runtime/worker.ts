@@ -26,12 +26,14 @@ export class CoordinatorObject {
         WEBHOOK_SIGNING_SECRET: env.WEBHOOK_SIGNING_SECRET, WEBHOOK_ID: env.WEBHOOK_ID,
         TRADIER_ACCESS_TOKEN: env.TRADIER_ACCESS_TOKEN, TASTYTRADE_CLIENT_SECRET: env.TASTYTRADE_CLIENT_SECRET,
         TASTYTRADE_REFRESH_TOKEN: env.TASTYTRADE_REFRESH_TOKEN,
+        AGENT_ORIGIN: env.AGENT_ORIGIN, AGENT_OWNER_KEY: env.AGENT_OWNER_KEY, AGENT_REDIRECT_URIS: env.AGENT_REDIRECT_URIS,
       });
     });
   }
   fetch(request: Request): Promise<Response> {
     return handleRequest(request, this.engine, { controlToken: this.env.CONTROL_TOKEN ?? '',
-      webhookSecret: this.env.WEBHOOK_SIGNING_SECRET ?? '', webhookId: this.env.WEBHOOK_ID ?? '' });
+      webhookSecret: this.env.WEBHOOK_SIGNING_SECRET ?? '', webhookId: this.env.WEBHOOK_ID ?? '',
+      AGENT_ORIGIN: this.env.AGENT_ORIGIN, AGENT_OWNER_KEY: this.env.AGENT_OWNER_KEY, AGENT_REDIRECT_URIS: this.env.AGENT_REDIRECT_URIS });
   }
   async alarm(): Promise<void> { await this.engine.runDue(1); }
 }

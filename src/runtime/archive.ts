@@ -12,8 +12,9 @@ async function encryptionKey(token: string) {
   return crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)), 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 const excluded = new Set(['credentialFingerprint', 'oauthRefresh', 'liveGrant', 'liveProposal', 'liveApproval']);
+const privateEntry = (key: string) => excluded.has(key) || key.startsWith('agent:');
 export async function backup(store: Store, token: string) {
-  const entries = await store.atomic(async tx => [...(await tx.list({ prefix: '' })).entries()].filter(([k]) => !excluded.has(k)));
+  const entries = await store.atomic(async tx => [...(await tx.list({ prefix: '' })).entries()].filter(([k]) => !privateEntry(k)));
   const plain = new TextEncoder().encode(JSON.stringify({ version: 1, createdAt: Date.now(), entries }));
   requireThat(plain.length <= 2 * 1024 * 1024 - 16, 'BACKUP_CAPACITY_REQUIRES_OFFLINE_EXPORT');
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -26,7 +27,7 @@ export async function restore(store: Store, token: string, envelope: unknown) {
   try { bytes = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(sealed.iv) }, await encryptionKey(token), new Uint8Array(sealed.ciphertext)); }
   catch { throw new Error('INVALID_BACKUP_OR_CONTROL_SECRET'); }
   const data = archiveSchema.parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
-  const entries = new Map(data.entries); requireThat(entries.size === data.entries.length && ![...entries.keys()].some(k => excluded.has(k)), 'BACKUP_KEYS_INVALID');
+  const entries = new Map(data.entries); requireThat(entries.size === data.entries.length && ![...entries.keys()].some(privateEntry), 'BACKUP_KEYS_INVALID');
   assertCompatibleLedger(entries);
   const config = configSchema.parse(entries.get('config'));
   // An authenticated archive must still retain every guard attached to a claimed intent.

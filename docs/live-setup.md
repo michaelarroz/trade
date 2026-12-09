@@ -132,3 +132,7 @@ Keep your CONTROL_TOKEN separately in secure private storage; restoring the arch
 Use `status`, `diagnostics`, `working-orders` and `fills`. `pause` stops entries/repricing while existing-order reconciliation and approved deadline cancellation continue. `deactivate-live` also revokes activation. Neither closes filled positions. Changing quantities through the CLI pauses and deactivates LIVE mode; review and activate the new configuration before new entries. Broker/account changes are refused while unresolved orders or unclosed live positions remain.
 
 Credential changes revoke activation and require a fresh baseline and signed test. A tastytrade refresh-token rotation is encrypted in durable storage automatically. Do not reset state or switch accounts to escape UNKNOWN orders. Use `recover`, preserve all order IDs, and follow the broker-specific recovery instructions.
+
+## Optional phone agent connection
+
+Before final activation, offer the member-owned connection described in [mobile agents](mobile-agents.md). Configure and test it while paused, before completing the final webhook/baseline/preflight sequence: changing runtime secrets revokes activation and prior baseline/test proofs. Status and pause must work from the member's actual intended mobile client before phone management is marked ready. A settings or activation proposal alone performs no mutation; the member privately authenticates and approves the exact change on their own runtime. Do not use the simulation model as a substitute or transmit credentials to the publisher.

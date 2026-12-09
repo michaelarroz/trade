@@ -123,9 +123,10 @@ export class Coordinator {
       await tx.put('config', next); return next;
     });
   }
-  async pause(paused: boolean): Promise<Config> {
+  async pause(paused: boolean, expectedRevision?: number): Promise<Config> {
     return this.store.atomic(async tx => {
       const c = configSchema.parse(await tx.get('config') ?? defaultConfig);
+      requireThat(expectedRevision === undefined || c.revision === expectedRevision, 'CONFIG_REVISION_CONFLICT');
       if (!paused) {
         requireThat(await tx.get('baseline') && await tx.get('webhookTest'), 'BASELINE_AND_SIGNED_TEST_REQUIRED');
         if (c.mode === 'LIVE') requireThat(c.liveEnabled && await tx.get('liveGrant') === await configurationHash(c), 'LIVE_ACTIVATION_REQUIRED');

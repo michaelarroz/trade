@@ -12,10 +12,12 @@ import { readBounded, providerOrigin } from './providers/alert-api.js';
 import { createEngine } from './runtime/engine.js';
 import { TradierConnection, TastytradeConnection } from './brokers/connections.js';
 import { strategyRegistry } from './strategies/registry.js';
+import { validateAgentSettings } from './agent/http.js';
 
 const dir = resolve('.local');
 const secretNames = ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', 'TRADE_ALERT_API_ORIGIN', 'WEBHOOK_SIGNING_SECRET', 'WEBHOOK_ID',
-  'WEBHOOK_VERIFICATION_TOKEN', 'TRADIER_ACCESS_TOKEN', 'TASTYTRADE_CLIENT_SECRET', 'TASTYTRADE_REFRESH_TOKEN'] as const;
+  'WEBHOOK_VERIFICATION_TOKEN', 'TRADIER_ACCESS_TOKEN', 'TASTYTRADE_CLIENT_SECRET', 'TASTYTRADE_REFRESH_TOKEN',
+  'AGENT_ORIGIN', 'AGENT_OWNER_KEY', 'AGENT_REDIRECT_URIS'] as const;
 async function readJson(path: string): Promise<unknown> { return JSON.parse(await readFile(path, 'utf8')); }
 async function secrets(): Promise<Record<string, string>> {
   try {
@@ -100,6 +102,7 @@ async function main() {
       'preview CONFIG.json', 'configure CONFIG.json', 'quantities SPX RUT REVISION', 'pause', 'resume',
       'prepare-live', 'activate-live PROPOSAL_ID --confirm-live', 'deactivate-live', 'baseline', 'recover', 'status', 'latest-alerts', 'working-orders', 'fills', 'diagnostics', 'export',
       'cancel OPAQUE_INTENT_ID', 'backup FILE', 'restore FILE --confirm', 'webhook status|register URL [--replace-existing]|verify|test|delete --confirm',
+      'agent-setup HTTPS_RUNTIME_ORIGIN CALLBACKS.json',
       'upgrade', 'uninstall'], output: 'JSON is always secret-free; --json is accepted.', readiness: readiness() }); return;
   }
   if (cmd === 'setup') {
@@ -132,6 +135,19 @@ async function main() {
       instructions: 'docs/deployment.md' }); return;
   }
   const secret = await secrets();
+  if (cmd === 'agent-setup') {
+    requireThat(args.length === 2 && secret.CONTROL_TOKEN, 'AGENT_SETUP_REQUIRES_SETUP_ORIGIN_AND_CALLBACK_FILE');
+    const ownerKey = secret.AGENT_OWNER_KEY ?? randomBytes(32).toString('hex');
+    const agent = { AGENT_ORIGIN: args[0]!, AGENT_REDIRECT_URIS: JSON.stringify(await readJson(resolve(args[1]!))), AGENT_OWNER_KEY: ownerKey };
+    const { site } = validateAgentSettings(agent);
+    if (!secret.AGENT_OWNER_KEY) {
+      await writeFile(resolve(dir, 'agent-owner-key.txt'), ownerKey + '\n', { flag: 'wx', mode: 0o600 });
+    }
+    await saveSecrets({ ...secret, ...agent });
+    out({ prepared: true, uploaded: false, mcp: `${site}/mcp`, http: `${site}/agent/api`,
+      privateOwnerKeyFile: secret.AGENT_OWNER_KEY ? null : resolve(dir, 'agent-owner-key.txt'), ownerKeyAlreadyConfigured: Boolean(secret.AGENT_OWNER_KEY),
+      next: 'The member privately saves this key in their password manager. Never read it into agent output. After approval, upload secrets and connect each agent with OAuth automatic registration. See docs/mobile-agents.md.' }); return;
+  }
   if (cmd === 'upload-secrets') {
     requireThat(args.length === 1 && args[0] === '--confirm', 'HOSTED_SECRET_UPLOAD_REQUIRES_CONFIRMATION');
     const config = configSchema.parse(await readJson(resolve(dir, 'config.json')));
@@ -139,6 +155,9 @@ async function main() {
     const names = ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', 'TRADE_ALERT_API_ORIGIN', ...(config.broker === 'tradier' ? ['TRADIER_ACCESS_TOKEN'] : ['TASTYTRADE_CLIENT_SECRET', 'TASTYTRADE_REFRESH_TOKEN'])];
     requireThat(names.every(name => secret[name]), 'REQUIRED_HOSTED_SECRETS_MISSING');
     for (const optional of ['WEBHOOK_SIGNING_SECRET', 'WEBHOOK_ID']) if (secret[optional]) names.push(optional);
+    if (secret.AGENT_ORIGIN || secret.AGENT_OWNER_KEY || secret.AGENT_REDIRECT_URIS) {
+      validateAgentSettings(secret); names.push('AGENT_ORIGIN', 'AGENT_OWNER_KEY', 'AGENT_REDIRECT_URIS');
+    }
     providerOrigin(secret.TRADE_ALERT_API_ORIGIN ?? '');
     const values = Object.fromEntries(names.map(name => [name, secret[name]]));
     const child = spawn(process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), 'secret', 'bulk', '--config', resolve(dir, 'worker.json')],
@@ -164,8 +183,10 @@ async function main() {
         const request = new Request(`http://127.0.0.1:8787${req.url}`, { method: req.method,
           headers: req.headers as Record<string, string>, ...(['GET', 'HEAD'].includes(req.method ?? '') ? {} : { body: Buffer.concat(chunks) }) });
         const response = await handleRequest(request, engine, { controlToken: secret.CONTROL_TOKEN!,
-          webhookSecret: secret.WEBHOOK_SIGNING_SECRET ?? '', webhookId: secret.WEBHOOK_ID ?? '' });
-        res.writeHead(response.status, { 'Content-Type': 'application/json' }); res.end(await response.text());
+          webhookSecret: secret.WEBHOOK_SIGNING_SECRET ?? '', webhookId: secret.WEBHOOK_ID ?? '',
+          AGENT_ORIGIN: secret.AGENT_ORIGIN, AGENT_OWNER_KEY: secret.AGENT_OWNER_KEY, AGENT_REDIRECT_URIS: secret.AGENT_REDIRECT_URIS });
+        const responseHeaders: Record<string, string> = {}; response.headers.forEach((value, name) => { responseHeaders[name] = value; });
+        res.writeHead(response.status, responseHeaders); res.end(await response.text());
       } catch { res.writeHead(400); res.end('{"error":"INVALID_REQUEST"}'); }
     });
     const timer = setInterval(() => { void engine.runDue().catch(() => undefined); }, 1000);

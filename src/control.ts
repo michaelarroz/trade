@@ -4,6 +4,7 @@ import { type Config, configSchema, masked, requireThat, safeError } from './mod
 import { readBounded, verifyWebhook, digest } from './providers/alert-api.js';
 import { strategyRegistry } from './strategies/registry.js';
 import { backup, restore } from './runtime/archive.js';
+import { handleAgentRequest, isAgentPath, type AgentSecrets } from './agent/http.js';
 
 export const commandSchema = z.discriminatedUnion('command', [
   z.object({ command: z.enum(['status', 'diagnostics', 'latest-alerts', 'working-orders', 'fills', 'export', 'strategies',
@@ -66,7 +67,7 @@ export async function control(engine: Coordinator, raw: unknown, controlToken = 
   if (command.command === 'diagnostics') return { diagnostic: s.diagnostic, pendingTasks: s.tasks.length, deadLetters: s.deadLetters.length, readiness: readiness(s.config) };
   return publicState;
 }
-export interface ReceiverSecrets { controlToken: string; webhookSecret: string; webhookId: string; }
+export interface ReceiverSecrets extends AgentSecrets { controlToken: string; webhookSecret: string; webhookId: string; }
 async function authenticated(request: Request, expected: string): Promise<boolean> {
   if (expected.length < 32) return false;
   const actual = request.headers.get('authorization') ?? '';
@@ -78,6 +79,7 @@ async function authenticated(request: Request, expected: string): Promise<boolea
 export async function handleRequest(request: Request, engine: Coordinator, secrets: ReceiverSecrets, now = Date.now()): Promise<Response> {
   try {
     const url = new URL(request.url);
+    if (isAgentPath(url.pathname)) return handleAgentRequest(request, engine, secrets, now);
     requireThat(!url.search && !url.hash, 'QUERY_NOT_ALLOWED');
     if (url.pathname === '/health' && request.method === 'GET') {
       const config = await engine.config();

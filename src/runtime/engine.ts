@@ -6,8 +6,9 @@ import { digest, AlertApiProvider, type Fetcher } from '../providers/alert-api.j
 import { SimulationBroker } from '../brokers/simulation.js';
 import { TradierConnection, TastytradeConnection } from '../brokers/connections.js';
 import { LiveBroker } from '../brokers/live.js';
+import type { AgentSecrets } from '../agent/http.js';
 
-export interface RuntimeSecrets {
+export interface RuntimeSecrets extends AgentSecrets {
   CONTROL_TOKEN?: string; TRADE_ALERT_API_KEY?: string; TRADE_ALERT_API_ORIGIN?: string; WEBHOOK_SIGNING_SECRET?: string; WEBHOOK_ID?: string;
   TRADIER_ACCESS_TOKEN?: string; TASTYTRADE_CLIENT_SECRET?: string; TASTYTRADE_REFRESH_TOKEN?: string;
 }

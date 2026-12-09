@@ -23,6 +23,9 @@ The owner authorized a separate internal mobile simulation model in `src/lab`. I
 - Release 0.3 uses configuration/storage revision 2. Never deploy it over a revision-1 installation or reset/rename its identities to bypass legacy-ledger rejection. Preserve the prior runtime and ledger until a tested migration is available; follow docs/operations.md.
 - No alert-provider origin is preconfigured. Ask the member for their authorized origin and key through private prompts, then verify the documented API and signed webhook contract. Do not treat the example hostname as a real service.
 
+- For routine phone management after setup, use docs/mobile-agents.md. The optional MCP/OAuth connection belongs to the member's own runtime, never the publisher or simulation model. Verify the intended ChatGPT, Claude or other compatible client on the actual phone before calling it ready; protocol support alone is not a completed connection test.
+- Agent tools may inspect masked state, pause/deactivate, disconnect themselves, or prepare limited change proposals. The member privately authenticates and approves settings, resume, live activation and cancellation in their own runtime. Never read the owner key into tool output/chat, enter it for the member or click their approval. A setup request is not a grant to approve a proposal. Technical maintenance and account/credential changes still follow the CLI setup workflow.
+
 - Keep current public source, filenames, documentation and generated artifacts free of alert-provider and publisher-company branding. Use neutral contract/policy names and member-configured origins; do not hard-code or guess a provider hostname.
 
 ## Boundaries
