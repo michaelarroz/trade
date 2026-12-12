@@ -20,12 +20,18 @@ async function fixture(scope = 'bot:read bot:manage') {
   assert.equal(registered.status, 201); const { client_id } = await registered.json() as { client_id: string };
   const params = new URLSearchParams({ response_type: 'code', client_id, redirect_uri: callback, state: 'fixture-state', code_challenge: await pkce(verifier), code_challenge_method: 'S256', resource: site + '/mcp', scope });
   const consent = await request('/agent/authorize?' + params);
+  assert.equal(consent.headers.get('Referrer-Policy'), 'strict-origin');
   const consentHtml = await consent.text();
   assert.ok(!consentHtml.includes(agentSecrets.AGENT_OWNER_KEY));
   const nonce = consentHtml.match(/name="nonce" value="([a-f0-9]+)"/)![1]!;
   const cookies = { Origin: site, Cookie: `__Host-tradebot-review=${nonce}` };
+  for (const Origin of ['null', 'https://evil.invalid']) {
+    assert.equal((await form('/agent/authorize', { nonce, owner_key: agentSecrets.AGENT_OWNER_KEY }, { ...cookies, Origin })).status, 403);
+  }
+  assert.equal((await form('/agent/authorize', { nonce, owner_key: agentSecrets.AGENT_OWNER_KEY }, { Cookie: cookies.Cookie })).status, 400);
   const approval = await form('/agent/authorize', { nonce, owner_key: agentSecrets.AGENT_OWNER_KEY }, cookies);
   assert.equal(approval.status, 303); const redirect = new URL(approval.headers.get('location')!);
+  assert.equal(approval.headers.get('Referrer-Policy'), 'no-referrer');
   assert.equal(redirect.origin + redirect.pathname, callback); assert.equal(redirect.searchParams.get('state'), 'fixture-state'); assert.equal(redirect.searchParams.get('iss'), site);
   const exchange = { grant_type: 'authorization_code', code: redirect.searchParams.get('code')!, code_verifier: verifier, client_id, redirect_uri: callback, resource: site + '/mcp' };
   assert.equal((await form('/agent/token', { ...exchange, code_verifier: 'wrong-verifier-but-long-enough-to-be-valid-shape-000' })).status, 400);
@@ -35,7 +41,8 @@ async function fixture(scope = 'bot:read bot:manage') {
   const rpc = (method: string, params?: unknown, access = tokens.access_token) => post('/mcp', { jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) }, { Authorization: `Bearer ${access}`, Accept: 'application/json, text/event-stream' });
   const call = async (name: string, args = {}) => (await (await rpc('tools/call', { name, arguments: args })).json()) as { result: { isError?: boolean; content: { text: string }[] } };
   const review = async (path: string) => {
-    const page = await request(path); const html = await page.text(); const nonce = html.match(/name="nonce" value="([a-f0-9]+)"/)![1]!;
+    const page = await request(path); assert.equal(page.headers.get('Referrer-Policy'), 'strict-origin');
+    const html = await page.text(); const nonce = html.match(/name="nonce" value="([a-f0-9]+)"/)![1]!;
     const opened = await form(path, { nonce, owner_key: agentSecrets.AGENT_OWNER_KEY }, { Origin: site, Cookie: `__Host-tradebot-review=${nonce}` });
     const content = await opened.text(); const next = content.match(/name="nonce" value="([a-f0-9]+)"/)?.[1];
     return { opened, content, confirm: () => form(path, { nonce: next!, owner_key: agentSecrets.AGENT_OWNER_KEY }, { Origin: site, Cookie: `__Host-tradebot-review=${next}` }) };
@@ -55,6 +62,56 @@ test('agent connection is opt-in; OAuth discovery and origin/redirect boundaries
     assert.equal(denied.status, 400);
     const noAuth = await handleRequest(new Request(site + '/mcp'), h.engine, agentSecrets);
     assert.equal(noAuth.status, 401); assert.match(noAuth.headers.get('WWW-Authenticate')!, /oauth-protected-resource/);
+  } finally { h.store.close(); }
+});
+
+test('owner sign-in errors identify lost browser sessions and expiry without leaking submitted keys', async () => {
+  const h = await fixture();
+  try {
+    const before = await h.engine.config();
+    const params = new URLSearchParams({ response_type: 'code', client_id: h.client_id, redirect_uri: callback,
+      state: 'synthetic-error-check', code_challenge: await pkce(verifier), code_challenge_method: 'S256', resource: site + '/mcp', scope: 'bot:read' });
+    const consent = await h.request('/agent/authorize?' + params);
+    const nonce = (await consent.text()).match(/name="nonce" value="([a-f0-9]+)"/)![1]!;
+    const body = { nonce, owner_key: agentSecrets.AGENT_OWNER_KEY };
+    const lost = await h.form('/agent/authorize', body, { Origin: site });
+    const lostHtml = await lost.text();
+    assert.equal(lost.status, 400); assert.match(lostHtml, /REVIEW_BROWSER_MISMATCH/);
+    assert.ok(!lostHtml.includes(body.owner_key)); assert.ok(!lostHtml.includes(nonce));
+    assert.ok(!lostHtml.includes('Check your bot and broker'));
+    const cookies = { Origin: site, Cookie: `__Host-tradebot-review=${nonce}` };
+    h.advance(600_001);
+    const expired = await h.form('/agent/authorize', body, cookies);
+    const expiredHtml = await expired.text();
+    assert.equal(expired.status, 400); assert.match(expiredHtml, /AGENT_RECORD_EXPIRED/);
+    assert.ok(!expiredHtml.includes(body.owner_key)); assert.ok(!expiredHtml.includes(nonce));
+    assert.deepEqual(await h.engine.config(), before);
+  } finally { h.store.close(); }
+});
+
+test('browser consent finishes on the same origin before navigating to its exact OAuth callback', async () => {
+  const h = await fixture();
+  try {
+    const params = new URLSearchParams({ response_type: 'code', client_id: h.client_id, redirect_uri: callback,
+      state: 'synthetic-browser-state', code_challenge: await pkce(verifier), code_challenge_method: 'S256', resource: site + '/mcp', scope: 'bot:read' });
+    const consent = await h.request('/agent/authorize?' + params);
+    const nonce = (await consent.text()).match(/name="nonce" value="([a-f0-9]+)"/)![1]!;
+    const body = { nonce, owner_key: agentSecrets.AGENT_OWNER_KEY };
+    const headers = { Origin: site, Cookie: `__Host-tradebot-review=${nonce}`, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' };
+    const accepted = await h.form('/agent/authorize', body, headers);
+    assert.equal(accepted.status, 200); assert.equal(accepted.headers.get('location'), null);
+    assert.equal(accepted.headers.get('Referrer-Policy'), 'no-referrer');
+    assert.match(accepted.headers.get('Content-Security-Policy')!, /form-action 'self';/);
+    const html = await accepted.text();
+    assert.match(html, /http-equiv="refresh"/); assert.ok(!html.includes('<script'));
+    assert.ok(!html.includes(body.owner_key)); assert.ok(!html.includes(nonce));
+    const returned = new URL(html.match(/href="([^"]+)"/)![1]!.replaceAll('&amp;', '&'));
+    assert.equal(returned.origin + returned.pathname, callback);
+    assert.equal(returned.searchParams.get('state'), params.get('state')); assert.equal(returned.searchParams.get('iss'), site);
+    const exchange = await h.form('/agent/token', { grant_type: 'authorization_code', code: returned.searchParams.get('code')!,
+      code_verifier: verifier, client_id: h.client_id, redirect_uri: callback, resource: site + '/mcp' });
+    assert.equal(exchange.status, 200);
+    assert.equal((await h.form('/agent/authorize', body, headers)).status, 400);
   } finally { h.store.close(); }
 });
 

@@ -4,8 +4,8 @@ import './globals.css';
 import { IosRoot } from './ios-ui';
 
 export const metadata: Metadata = {
-  title: 'Open Source Tradebot — your own trading automation',
-  description: 'Independent open-source software, setup instructions and verified downloads for your own trading automation.',
+  title: 'Open Source Tradebot — your bot, your AI agent',
+  description: 'Set up your own trading bot with a coding agent. Monitor activity and manage it through connected ChatGPT or Claude conversations. No separate trading dashboard.',
   robots: { index: false, follow: false },
 };
 

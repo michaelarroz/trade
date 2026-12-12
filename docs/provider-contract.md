@@ -61,6 +61,10 @@ All management uses the same member Bearer key at the approved API origin. One m
 
 Registration returns HTTP 201 with `webhookId`, `version`, `signingSecret`, `verificationToken`, and `verificationExpiresAt`. Verification expires after approximately 30 minutes. Preserve the complete signing secret including `whsec_`, install it securely, and never print it. API-key rotation requires re-registration. The CLI fails closed on an unrecognized management response; do not infer a registration is absent from a malformed response.
 
+When no registration exists, `GET /api/bot/webhook` may return exactly `{"webhook":null}`. The CLI normalizes this to `webhookId: null`, `status: "unregistered"`. The legacy flat absent response is also supported if its fields do not contradict absence. An existing registration uses flat `webhookId`, `status`, `url` and `verifiedAt` fields. Other nested shapes remain unsupported until documented and tested; explicit replacement approval does not bypass an unsupported status response.
+
+For a dashboard-generated member copy/paste handoff, follow [provider handoff](provider-handoff.md). A complete credential-bearing connection block belongs only in the private local setup window, never chat or the public website. Import does not authorize account settings or live activation.
+
 The callback must use a stable public HTTPS hostname on port 443 with a fixed path, no URL credentials/query/fragment. The receiver route is `/webhooks/trade-alerts`. It accepts bounded POST bodies only.
 
 ## Raw-body authentication

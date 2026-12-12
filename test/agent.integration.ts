@@ -27,9 +27,12 @@ test('hosted MCP OAuth grants and single-use owner approval survive Durable Obje
     const consent = await mf.dispatchFetch(site + '/agent/authorize?' + params);
     assert.equal(consent.status, 200); assert.match(consent.headers.get('content-security-policy')!, /frame-ancestors 'none'/);
     const nonce = (await consent.text()).match(/name="nonce" value="([a-f0-9]+)"/)![1]!;
-    const authorize = await form('/agent/authorize', { nonce, owner_key: owner }, { Origin: site, Cookie: `__Host-tradebot-review=${nonce}` });
-    assert.equal(authorize.status, 303);
-    const code = new URL(authorize.headers.get('location')!).searchParams.get('code')!;
+    const authorize = await form('/agent/authorize', { nonce, owner_key: owner }, { Origin: site, Cookie: `__Host-tradebot-review=${nonce}`, Accept: 'text/html' });
+    assert.equal(authorize.status, 200); assert.equal(authorize.headers.get('referrer-policy'), 'no-referrer');
+    assert.match(authorize.headers.get('content-security-policy')!, /form-action 'self';/);
+    const authorizedHtml = await authorize.text();
+    assert.match(authorizedHtml, /http-equiv="refresh"/);
+    const code = new URL(authorizedHtml.match(/href="([^"]+)"/)![1]!.replaceAll('&amp;', '&')).searchParams.get('code')!;
     const exchanged = await form('/agent/token', { grant_type: 'authorization_code', code, client_id, code_verifier: verifier, redirect_uri: callback, resource: site + '/mcp' });
     assert.equal(exchanged.status, 200); const { access_token } = await exchanged.json() as { access_token: string };
     const auth = { Authorization: `Bearer ${access_token}`, Accept: 'application/json, text/event-stream' };

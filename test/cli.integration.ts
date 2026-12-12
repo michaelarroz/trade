@@ -6,6 +6,91 @@ import { mkdtemp, rm, stat, readFile, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+test('webhook registration recognizes null absence and protects existing or unknown callbacks', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tradebot-webhook-status-'));
+  const cli = resolve('dist/cli.mjs');
+  const mock = join(dir, 'mock-fetch.mjs');
+  const calls = join(dir, 'calls.json');
+  const fixture = join(dir, 'status.json');
+  const invoke = async (...args: string[]) => JSON.parse((await promisify(execFile)(process.execPath,
+    ['--import', mock, cli, ...args], { cwd: dir })).stdout) as Record<string, unknown>;
+  try {
+    await writeFile(mock, `import { readFileSync, writeFileSync } from 'node:fs';
+      const calls = [];
+      globalThis.fetch = async (url, init) => {
+        if (String(url) !== 'https://alerts.example.com/api/bot/webhook') throw new Error('UNEXPECTED_TEST_URL');
+        calls.push(init.method); writeFileSync('calls.json', JSON.stringify(calls));
+        if (init.method === 'GET') return Response.json(JSON.parse(readFileSync('status.json', 'utf8')));
+        if (init.method !== 'POST') throw new Error('UNEXPECTED_TEST_METHOD');
+        return Response.json({webhookId:'synthetic-hook',version:1,signingSecret:'whsec_synthetic_only',
+          verificationToken:'synthetic-private-token',verificationExpiresAt:'2026-12-12T00:30:00Z'}, {status:201});
+      };`);
+    await invoke('setup');
+    const secretPath = join(dir, '.local/secrets.json');
+    const secrets = JSON.parse(await readFile(secretPath, 'utf8'));
+    await writeFile(secretPath, JSON.stringify({ ...secrets, TRADE_ALERT_API_KEY: 'synthetic-key',
+      TRADE_ALERT_API_ORIGIN: 'https://alerts.example.com' }), { mode: 0o600 });
+    await writeFile(fixture, JSON.stringify({ webhook: null }));
+    assert.deepEqual(await invoke('webhook', 'status'), { webhookId: null, status: 'unregistered', url: null, verifiedAt: null });
+    const registered = await invoke('webhook', 'register', 'https://bot.example.com/webhooks/trade-alerts');
+    assert.equal(registered.registered, true);
+    assert.deepEqual(JSON.parse(await readFile(calls, 'utf8')), ['GET', 'POST']);
+    assert.ok(!JSON.stringify(registered).includes('whsec_'));
+    assert.ok(!JSON.stringify(registered).includes('synthetic-private-token'));
+    assert.equal(JSON.parse(await readFile(secretPath, 'utf8')).WEBHOOK_SIGNING_SECRET, 'whsec_synthetic_only');
+    await writeFile(fixture, JSON.stringify({ webhookId: 'existing-hook', status: 'active', url: 'https://existing.example.com/hook' }));
+    await assert.rejects(invoke('webhook', 'register', 'https://bot.example.com/webhooks/trade-alerts'));
+    assert.deepEqual(JSON.parse(await readFile(calls, 'utf8')), ['GET']);
+    assert.equal((await invoke('webhook', 'register', 'https://bot.example.com/webhooks/trade-alerts', '--replace-existing')).registered, true);
+    for (const unknown of [{}, { webhook: {} }, { webhook: null, webhookId: 'existing' },
+      { webhookId: null, status: 'active' }, { status: 'unregistered', url: 'https://existing.example.com/hook' }]) {
+      await writeFile(fixture, JSON.stringify(unknown));
+      await assert.rejects(invoke('webhook', 'register', 'https://bot.example.com/webhooks/trade-alerts', '--replace-existing'));
+      assert.deepEqual(JSON.parse(await readFile(calls, 'utf8')), ['GET']);
+    }
+    for (const absent of [{ webhookId: null }, { status: 'unregistered' }]) {
+      await writeFile(fixture, JSON.stringify(absent));
+      assert.equal((await invoke('webhook', 'register', 'https://bot.example.com/webhooks/trade-alerts')).registered, true);
+    }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('agent-only test secret upload rejects trading credentials and nonempty/live configuration', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tradebot-agent-upload-'));
+  const cli = resolve('dist/cli.mjs');
+  const invoke = async (...args: string[]) => JSON.parse((await promisify(execFile)(process.execPath, [cli, ...args], { cwd: dir })).stdout) as Record<string, unknown>;
+  try {
+    await invoke('setup'); await invoke('deployment-plan', 'isolated-agent-test');
+    const secretPath = join(dir, '.local/secrets.json');
+    const configPath = join(dir, '.local/config.json');
+    const initialConfig = JSON.parse(await readFile(configPath, 'utf8'));
+    const initialSecrets = JSON.parse(await readFile(secretPath, 'utf8'));
+    const stub = join(dir, 'node_modules/wrangler/bin'); await mkdir(stub, { recursive: true });
+    await writeFile(join(stub, 'wrangler.js'), "const fs = require('node:fs'); let body = ''; process.stdin.on('data', x => body += x); process.stdin.on('end', () => fs.writeFileSync('.local/upload-fixture.json', JSON.stringify({ argv: process.argv.slice(2), values: JSON.parse(body) }), { mode: 0o600 }));");
+    await assert.rejects(invoke('upload-secrets', '--agent-test'));
+    await assert.rejects(invoke('upload-secrets', '--confirm'));
+    const uploaded = await invoke('upload-secrets', '--agent-test', '--confirm');
+    assert.deepEqual(uploaded.uploaded, ['CONTROL_TOKEN']);
+    await writeFile(join(dir, 'callbacks.json'), JSON.stringify(['https://agent.example.test/callback']));
+    await invoke('agent-setup', 'https://test-bot.example.test', 'callbacks.json');
+    const full = await invoke('upload-secrets', '--agent-test', '--confirm');
+    const captured = JSON.parse(await readFile(join(dir, '.local/upload-fixture.json'), 'utf8'));
+    assert.deepEqual(Object.keys(captured.values).sort(), ['AGENT_ORIGIN', 'AGENT_OWNER_KEY', 'AGENT_REDIRECT_URIS', 'CONTROL_TOKEN']);
+    assert.ok(!JSON.stringify(full).includes(captured.values.AGENT_OWNER_KEY));
+    assert.ok(!JSON.stringify(captured.argv).includes(captured.values.AGENT_OWNER_KEY));
+    for (const change of [{ mode: 'LIVE', environment: 'production' }, { paused: false }, { accountId: 'synthetic-account' },
+      { strategySettings: { ...initialConfig.strategySettings, quantities: { SPX: 1, RUT: 0 } } }]) {
+      await writeFile(configPath, JSON.stringify({ ...initialConfig, ...change }));
+      await assert.rejects(invoke('upload-secrets', '--agent-test', '--confirm'));
+    }
+    await writeFile(configPath, JSON.stringify(initialConfig));
+    for (const name of ['TRADIER_ACCESS_TOKEN', 'TASTYTRADE_REFRESH_TOKEN', 'TRADE_ALERT_API_KEY', 'WEBHOOK_SIGNING_SECRET']) {
+      await writeFile(secretPath, JSON.stringify({ ...initialSecrets, [name]: 'synthetic-trading-credential' }), { mode: 0o600 });
+      await assert.rejects(invoke('upload-secrets', '--agent-test', '--confirm'));
+    }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('real CLI setup and authenticated local server keep safe defaults and reject arbitrary orders', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'uta-cli-'));
   const cli = resolve('dist/cli.mjs');

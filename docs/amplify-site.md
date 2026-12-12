@@ -42,6 +42,8 @@ When the owner explicitly authorizes deployment:
 
 Validate after deployment: instructions at `/`; JSON 200 at `/api/v1/manifest.json`; all pinned resource checksums match; `/control`, `/webhooks/trade-alerts`, `/mcp` and unknown resource paths are absent. Requests must never return member/account data. Test fresh API installation using the HTTPS URL in an empty member-controlled development folder and keep it in simulation. This local build does not establish that Amplify has been configured or deployed.
 
+Run `npm --prefix apps/agent-site run verify:deployment -- https://YOUR_SITE` after publishing. This read-only check downloads every pinned resource, verifies checksums and bundle paths, checks homepage guide links, and rejects redirects or a homepage fallback for missing endpoints. It never deploys, executes downloaded software, or sends credentials. Standalone license links use `LICENSE.txt` because Amplify redirects extensionless paths to directories; the installed source still uses the standard `LICENSE` filename.
+
 ## Public endpoints
 
 | Path | Content |

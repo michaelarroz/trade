@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPreviewServer } from '../scripts/preview.mjs';
 import { extractBundle, install, validateBundle } from '../scripts/install.mjs';
+import { verifyDeployment } from '../scripts/verify-deployment.mjs';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(app, '../..');
@@ -24,11 +25,14 @@ test('pinned resources and source bundle match the exact published bytes and cur
   assert.deepEqual(JSON.parse(await bytesAt(manifest.manifest)), manifest);
   for (const resource of Object.values(manifest.resources)) {
     assert.ok(resource.href.startsWith(`/api/v1/releases/${manifest.releaseId}/`));
+    assert.match(resource.href, /\.[a-z0-9]+$/, 'Published files need an extension to avoid Amplify directory redirects');
     const bytes = await bytesAt(resource.href);
     assert.equal(hash(bytes), resource.sha256, resource.href);
     assert.equal(bytes.length, resource.bytes);
   }
   assert.equal(bundle.releaseId, manifest.releaseId);
+  assert.deepEqual(await bytesAt(manifest.resources.LICENSE.href), await readFile(join(root, 'LICENSE')));
+  assert.deepEqual(await bytesAt('/guides/LICENSE.txt'), await readFile(join(root, 'LICENSE')));
   const entries = validateBundle(bundle);
   for (const file of entries) {
     assert.deepEqual(file.bytes, await readFile(join(root, file.path)), file.path);
@@ -169,5 +173,31 @@ test('public guide serves instructions and source links, never trading or member
     }
     assert.equal((await fetch(origin + '/api/v1/manifest.json', { method: 'POST', body: '{}' })).status, 405);
     assert.equal((await fetch(origin + '/api/v1/manifest.json?account=example')).status, 400);
+  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+});
+
+test('deployment verifier detects hosting redirects even when exported files exist', async () => {
+  const server = createPreviewServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const local = `http://127.0.0.1:${server.address().port}`;
+  let redirectLicense = false;
+  const fetcher = (input, init) => {
+    const url = new URL(input);
+    assert.equal(url.origin, 'https://instructions.example.test');
+    assert.equal(init.redirect, 'manual');
+    assert.equal(init.credentials, 'omit');
+    if (redirectLicense && url.pathname === manifest.resources.LICENSE.href) {
+      return Promise.resolve(new Response(null, { status: 301, headers: { Location: url.pathname + '/' } }));
+    }
+    if (url.pathname === '/mcp') return Promise.resolve(new Response(null, { status: 301, headers: { Location: '/mcp/' } }));
+    return fetch(local + url.pathname, init);
+  };
+  try {
+    const good = await verifyDeployment('https://instructions.example.test', fetcher);
+    assert.equal(good.passed, true, JSON.stringify(good.failures));
+    redirectLicense = true;
+    const broken = await verifyDeployment('https://instructions.example.test', fetcher);
+    assert.equal(broken.passed, false);
+    assert.deepEqual(broken.failures.map(failure => failure.resource), ['LICENSE']);
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });

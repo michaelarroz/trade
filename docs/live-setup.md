@@ -6,6 +6,22 @@ Live routing exists in the code. Development tests use mocked broker responses; 
 
 Both an authenticated alert API and a signed webhook are required for member automated trading. Additional strategies need both connections and a tested adapter; API-only, webhook-only and natural-language-only live setup are not supported.
 
+## One installation, guided through activation
+
+The normal member path creates one permanent, live-capable installation. Practice checks use synthetic data or mocked connections while real trading stays disabled; they do not require a second deployment. Continue configuring that same installation, preserve its database and credentials, and activate it only after the member's final review. Do not offer an isolated test Worker as the default member setup. The separate connection-test procedure in docs/mobile-agents.md is for an explicitly requested diagnostic or development test.
+
+Guide the member through broker connection and account selection, then their strategy's API and webhook, then remaining settings, hosting, phone connection and final activation. Explain webhook requirements when collecting the API connection; actual registration and signed delivery verification require the member's deployed HTTPS receiver. Ask one question or request one action at a time, skip already completed decisions, and perform the technical work between questions.
+
+After any successful installation, hosting or phone check, resume the next incomplete step rather than ending setup:
+
+1. **Broker.** If unknown, ask: “Which broker will you connect: Tradier or tastytrade?” If Tradier is already selected, guide the member to its regular API Access page and private credential entry. Preserve existing keys; do not regenerate a key used by another app. Check the connection read-only and show masked accounts. Ask explicitly which account to use, even if only one is returned. Do not submit orders to test connectivity.
+2. **Strategy API.** Once the account is confirmed, ask which authorized alert service they will connect, if not already known. Explain that the API retrieves alert details and the signed webhook notifies the bot when an alert arrives. Obtain the actual HTTPS API origin and key through private entry, one step at a time; verify the supported contract and adapter. Never request keys in chat or invent a provider address.
+3. **Signed webhook.** Prepare the member's own receiver, obtain any outstanding hosting approval and deploy it. Inspect existing callback registration before making changes. Explain and obtain registration/replacement approval, save signing credentials privately, and complete the signed challenge and test. A key alone does not complete this connection. Keep trading off and continue to settings, baseline and preflight checks.
+
+For example, after a phone check with no broker configured: “Your phone connection works. Trading is still off. Which broker will you connect: Tradier or tastytrade?” After a broker account is confirmed: “Your broker connection is verified and trading is still off. Which alert service will you connect?” Ask the next unanswered question if either choice is already known.
+
+The connected phone agent does not have credential-entry or deployment tools. The setup agent with private terminal access performs these steps; do not ask a member to paste keys into their phone chat. If resuming an explicitly isolated development test, inspect its approved purpose before changing hosted credentials or configuration. Do not silently convert it, reset its ledger, or repeat signup and installation. Prepare any proposed transition separately for the owner's review; otherwise leave the test isolated and follow this normal guide for the member installation.
+
 ## 1. Install and test
 
 Give your agent the publisher's instructions-site URL and [member setup prompt](member-agent-prompt.txt). Follow [API installation](api-install.md) to download and verify a pinned source bundle into a dedicated empty folder. No Git, GitHub account or repository clone is required. If folder permissions are missing, the agent guides that step; sidebar organization is optional when access already works. An existing installation must follow the operations/update guide rather than a fresh extraction.
@@ -45,7 +61,9 @@ For market orders, the modeled wing-width risk estimate is not a guaranteed loss
 
 Obtain the HTTPS API origin and your individual API key privately from your chosen alert provider. Its API and signed webhook must implement [the supported contract](provider-contract.md). No provider address is built into the code. It gives alert and webhook access; it does not provide broker credentials or bot configuration instructions. This repository supplies the instructions.
 
-Use private terminal prompts:
+If your provider offers a complete private connection block, your local setup agent can open the one-paste window with `npm run cli -- provider-import`; follow [provider handoff](provider-handoff.md). Paste the block only in that private local window. This saves the origin and key together and does not upload or activate anything.
+
+Otherwise, use private terminal prompts:
 
 ```sh
 npm run cli -- secret TRADE_ALERT_API_ORIGIN

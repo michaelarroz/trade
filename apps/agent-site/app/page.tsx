@@ -20,9 +20,9 @@ export default function Home() {
     <main id="main">
       <section className="hero wrap" aria-labelledby="hero-title">
         <div className="hero-copy">
-          <h1 id="hero-title">Your trades.<br />Your rules.<br /><span>Your own bot.</span></h1>
-          <p className="lead">Learn to automate trading with open-source software you run yourself. Your coding agent helps you set it up. You stay in control.</p>
-          <div className="actions"><GuideButton className="primary-action" href="#start">Get started <Arrow /></GuideButton><a className="text-link" href={repository}>Explore the source <Arrow diagonal /></a></div>
+          <h1 id="hero-title">Your bot.<br />Your AI agent.<br /><span>Your control.</span></h1>
+          <p className="lead">Configure your trading bot with a coding agent. Monitor activity and manage it through a connected ChatGPT or Claude conversation, even from your phone. No separate trading app or dashboard.</p>
+          <div className="actions"><GuideButton className="primary-action" href="#start">Set up with your agent <Arrow /></GuideButton><a className="text-link" href={repository}>Explore the source <Arrow diagonal /></a></div>
           <p className="hero-note">Free software. MIT licensed. Independently built.</p>
         </div>
         <figure className="flow" id="how-it-works">
@@ -37,10 +37,20 @@ export default function Home() {
       </section>
 
       <div className="ownership wrap">
-        <p><strong>We provide the tools.</strong><span>Code, documentation and setup instructions.</span></p>
-        <p><strong>You run your installation.</strong><span>Your accounts. Your credentials. Your decisions.</span></p>
+        <p><strong>Your agent is the interface.</strong><span>Ask for status, review activity or pause your bot.</span></p>
+        <p><strong>You own the installation.</strong><span>Your hosting. Your accounts. Your decisions.</span></p>
         <a href="#responsibility">Understand your responsibility <Arrow /></a>
       </div>
+
+      <section className="section wrap" id="agent-control">
+        <div className="section-heading"><h2>Manage your bot.<br /><span>In your conversation.</span></h2><p>This website provides instructions and downloads. Your connected AI agent is how you operate your bot.</p><a className="document-link" href="/guides/mobile-agents.md">Connect your phone agent <Arrow diagonal /></a></div>
+        <div className="section-body">
+          <div className="connection-row"><h3>Ask what’s happening.</h3><p>Ask ChatGPT or Claude to check your bot’s status, review recorded orders and fills, or explain its current settings. It reads your own installation when you ask; the connection does not provide continuous AI supervision or automatic notifications.</p></div>
+          <div className="connection-row"><h3>Make changes through your agent.</h3><p>Ask it to pause new entries or prepare a settings change. You review sensitive changes and activation on a private approval page belonging to your bot. There is no separate dashboard to operate.</p></div>
+          <div className="connection-row"><h3>Let your bot receive the alerts.</h3><p>Your hosted bot receives signed webhooks and follows your approved settings, even when your chat is closed. Your AI conversation is for management; the running bot handles alert processing and execution.</p></div>
+          <p className="note">Setup uses a coding agent with terminal access, such as Codex or Claude Code. Phone management requires a compatible ChatGPT, Claude or other agent connection, verified on your device and plan. You remain responsible for checking trades directly with your broker.</p>
+        </div>
+      </section>
 
       <section className="section wrap" id="start">
         <div className="section-heading"><h2>Set up your bot.<br /><span>One step at a time.</span></h2><p>Start a conversation with your coding agent. It handles the technical work and asks for your decisions along the way.</p><a className="document-link" href="/guides/member-agent-prompt.txt">Open the setup prompt <Arrow diagonal /></a></div>
@@ -48,10 +58,11 @@ export default function Home() {
           <div className="before-start"><h3>What you’ll need</h3><p>A coding agent with file and terminal access, your own hosting account, a supported broker account, and an alert provider with <strong>both an authenticated API and a signed webhook.</strong> Enter credentials privately in your installation—never in chat.</p></div>
           <ol className="steps">
             <li><h3>Give your agent the instructions</h3><p>Open the <a href="/guides/member-agent-prompt.txt">complete setup prompt</a>, add this website’s address where indicated, and paste it into your coding agent. It creates a dedicated folder and verifies the download. No sidebar organization is required.</p></li>
-            <li><h3>Install and practice</h3><p>Your agent installs the software and runs synthetic tests. Trading stays off. Passing these checks does not mean live trading is ready.</p></li>
-            <li><h3>Choose connections and limits</h3><p>Choose your alert source and broker. Your agent verifies the API and signed webhook contract, then guides private credential entry. Select your account and review quantities, timing and risk limits yourself.</p></li>
+            <li><h3>Set up your permanent bot</h3><p>Your agent installs the software and runs synthetic checks with trading off. You continue with this same installation through activation; there is no separate practice bot to replace.</p></li>
+            <li><h3>Connect your broker and alert source</h3><p>Your agent guides private broker credential entry and asks you to select your account. Next, connect your strategy’s API and signed webhook. Your agent checks compatibility; you choose quantities, timing and risk limits.</p></li>
             <li><h3>Deploy in your own account</h3><p>Create a Cloudflare account and authorize access. Your agent prepares the hosting and database, presents the plan for approval, then deploys and verifies it. You provide private credentials and approve your settings.</p></li>
-            <li><h3>Review, then activate</h3><p>Check the exact settings and broker previews. Only you authorize live activation. Keep monitoring your broker’s orders, fills and positions after setup.</p></li>
+            <li><h3>Connect ChatGPT or Claude</h3><p>Your setup agent helps connect your preferred AI agent to your bot. Test status and pause from your phone while trading is off. Use that conversation for routine checks and controls after setup.</p></li>
+            <li><h3>Review, then activate</h3><p>Check the verified webhook connection, exact settings and broker previews. Only you authorize live activation. Ask your agent to review bot activity and confirm orders, fills and positions directly with your broker.</p></li>
           </ol>
         </div>
       </section>
@@ -80,12 +91,13 @@ export default function Home() {
 
       <section className="section wrap responsibility" id="responsibility">
         <div className="section-heading"><h2>You’re in control.<br /><span>And responsible.</span></h2><p>Independent software.<br />No financial advice.</p></div>
-        <div className="section-body"><p>This is an independent open-source project, not officially owned, operated or endorsed by any strategy provider or broker. We are not financial advisers. The software and instructions are for technical education and information, not investment advice.</p><p>Any strategy APIs or alert feeds you connect are at your own discretion. You are responsible for all trades placed in your accounts, including execution, position sizing and risk settings. Review your configuration and changes made by your agent. Monitor your bot and confirm orders and fills directly with your broker.</p><p>Use this software at your own risk. Automated trading can cause financial loss. The software is supplied as-is under the MIT License, without warranties. Liability limitations apply to the extent permitted by law; a disclaimer does not override applicable law or a provider’s terms.</p><div className="legal-links"><a href="/guides/DISCLAIMER.md">Full disclaimer <Arrow diagonal /></a><a href="/guides/LICENSE">MIT License <Arrow diagonal /></a></div></div>
+        <div className="section-body"><p>This is an independent open-source project, not officially owned, operated or endorsed by any strategy provider or broker. We are not financial advisers. The software and instructions are for technical education and information, not investment advice.</p><p>Any strategy APIs or alert feeds you connect are at your own discretion. You are responsible for all trades placed in your accounts, including execution, position sizing and risk settings. Review your configuration and changes made by your agent. Monitor your bot and confirm orders and fills directly with your broker.</p><p>Use this software at your own risk. Automated trading can cause financial loss. The software is supplied as-is under the MIT License, without warranties. Liability limitations apply to the extent permitted by law; a disclaimer does not override applicable law or a provider’s terms.</p><div className="legal-links"><a href="/guides/DISCLAIMER.md">Full disclaimer <Arrow diagonal /></a><a href="/guides/LICENSE.txt">MIT License <Arrow diagonal /></a></div></div>
       </section>
 
       <section className="section wrap questions" id="questions">
         <div className="section-heading"><h2>Before you begin.</h2><p>A few things worth knowing before your first setup.</p></div>
         <div className="section-body">
+          <details><summary>Is there a website or app I log into to run my bot?</summary><div><p>There is no separate Tradebot dashboard or trading app. This site supplies setup instructions and source code. After setup, you operate your own bot through a connected ChatGPT, Claude or other compatible agent.</p><p>You still use your broker and hosting services for account setup, and your bot opens private browser pages for sign-in and approvals. Your coding agent handles technical maintenance such as credentials, deployment and upgrades.</p></div></details>
           <details><summary>Do I need GitHub access?</summary><div><p>The bot repository is public at <a href={repository}>michaelarroz/trade</a>. Anyone can read, download or fork it without an invitation; only authorized maintainers can change the original. Your agent can also install a verified bundle through this website’s instructions API without Git or a GitHub account.</p></div></details>
           <details><summary>Will I configure Cloudflare myself?</summary><div><p>Your coding agent can handle installation, deployment, database setup and verification with terminal and network access. You create the account, sign in, authorize access, provide keys privately, and approve hosting and trading settings. Verification or permission issues may need your involvement. Manual code editing and database setup are not normally required.</p></div></details>
           <details><summary>Can I manage my bot from my phone?</summary><div><p>After initial setup, connect a compatible agent directly to your own hosted bot. Ask it to check status, review recorded fills, pause automation or prepare settings changes. You review sensitive changes and live activation privately on your phone.</p><p>The connection uses open MCP and OAuth standards for ChatGPT, Claude and other compatible agents. Your setup agent must verify your actual phone app or browser; support depends on the service and plan. Initial account setup, credentials, deployments and upgrades still need an authorized setup agent with the right tools. The separate internal mobile model remains simulation-only.</p><p><a href="/guides/mobile-agents.md">Phone agent setup and supported controls</a></p></div></details>

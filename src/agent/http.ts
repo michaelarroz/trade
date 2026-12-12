@@ -49,7 +49,9 @@ const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
 function json(value: unknown, status = 200, extra: Record<string, string> = {}) { return Response.json(value, { status, headers: { ...headers, ...extra } }); }
 function page(title: string, content: string, extra: Record<string, string> = {}, status = 200) {
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Open Source Tradebot</title><style>:root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0a0a0c;color:#f5f5f7}body{max-width:640px;margin:48px auto;padding:0 22px;line-height:1.6}h1{font-size:30px;line-height:1.15}p{color:#b7b7bf}a{color:#82b7ff}input,button{font:inherit;box-sizing:border-box;width:100%;min-height:48px;border-radius:12px;padding:12px;margin:8px 0 20px}input{background:#141416;color:white;border:1px solid #45454e}button{background:#0064d8;color:white;border:0;cursor:pointer}a:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid #82b7ff;outline-offset:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#141416;padding:18px;border-radius:12px;font-size:13px}code{overflow-wrap:anywhere}label{display:block}small{color:#a1a1aa}</style><body><p>Open Source Tradebot · Your installation</p><h1>${escape(title)}</h1>${content}<p><small>Independent software. No financial advice. You control your bot and are responsible for execution, sizing and all trades in your accounts.</small></p></body></html>`,
-    { status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8', ...extra } });
+    // no-referrer makes native form POSTs send Origin: null. Preserve the
+    // origin for CSRF validation without forwarding paths or OAuth queries.
+    { status, headers: { ...headers, 'Referrer-Policy': 'strict-origin', 'Content-Type': 'text/html; charset=utf-8', ...extra } });
 }
 function ownerForm(action: string, nonce: string, label: string) {
   return `<form method="post" action="${escape(action)}"><input type="hidden" name="nonce" value="${nonce}"><label for="owner-key">Your private owner key</label><input id="owner-key" type="password" name="owner_key" required minlength="32" maxlength="256" autocomplete="current-password"><p>Enter this only on your own bot’s address. Never share it with an agent or paste it in chat.</p><button type="submit">${escape(label)}</button></form>`;
@@ -193,6 +195,13 @@ export async function handleAgentRequest(request: Request, engine: Coordinator, 
         await tx.delete(await key(f.nonce!)); await tx.put(await key(code), { ...p, kind: 'code', expires: now + 120_000 }); return p;
       });
       const target = new URL(p.redirect_uri as string); target.searchParams.set('code', code); target.searchParams.set('state', p.state as string); target.searchParams.set('iss', site);
+      if (request.headers.get('Accept')?.split(',').some(value => value.trim().split(';')[0] === 'text/html')) {
+        // Chrome applies the consent form's form-action policy to 303 redirects.
+        // Finish that same-origin POST with a document, then navigate to the
+        // already validated callback. Keep form-action 'self' and scripts off.
+        const destination = escape(target.toString());
+        return page('Returning to your agent', `<meta http-equiv="refresh" content="0;url=${destination}"><p>Authorization accepted. Returning to your agent.</p><p><a href="${destination}">Continue to your agent</a></p>`, { 'Referrer-Policy': 'no-referrer' });
+      }
       return new Response(null, { status: 303, headers: { ...headers, Location: target.toString() } });
     }
     if (url.pathname === '/agent/token' && request.method === 'POST') {
@@ -341,8 +350,14 @@ export async function handleAgentRequest(request: Request, engine: Coordinator, 
       const code = safeError(e);
       const explanation = code === 'OWNER_AUTHENTICATION_FAILED' ? 'The owner key was not accepted. Reopen the original link and use the key saved privately during setup.'
         : code === 'OWNER_TRY_LATER' ? 'Too many failed sign-in attempts. Wait ten minutes, then reopen the original link.'
+          : code === 'REVIEW_BROWSER_MISMATCH' ? 'This page no longer matches its browser session. Start a fresh connection from your agent in this same browser. Keep only the newest sign-in page open and allow this bot’s first-party cookies.'
+            : code === 'AGENT_RECORD_EXPIRED' ? 'This sign-in or review request expired, was already used, or was invalidated by changed connection settings. Start a fresh request from your agent.'
           : 'This request expired, was already used, or no longer matches your connection or settings. Ask your agent to check status before preparing a new request.';
-      return page('Request not completed', `<p>${explanation}</p><p>Do not repeat an uncertain action. Check your bot and broker for its current state.</p>`, {}, 400);
+      const next = url.pathname === '/agent/authorize'
+        ? 'Sign-in was not confirmed. Return to your agent to connect again. This sign-in page does not place trades.'
+        : 'Do not repeat an uncertain action. Check your bot and broker for its current state.';
+      // safeError returns only application codes, never credentials or raw errors.
+      return page('Request not completed', `<p>${explanation}</p><p>${next}</p><details><summary>Details for your setup agent</summary><code>${escape(code)}</code></details>`, {}, 400);
     }
     return json({ error: safeError(e) }, 400);
   }

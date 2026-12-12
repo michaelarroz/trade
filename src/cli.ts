@@ -13,6 +13,7 @@ import { createEngine } from './runtime/engine.js';
 import { TradierConnection, TastytradeConnection } from './brokers/connections.js';
 import { strategyRegistry } from './strategies/registry.js';
 import { validateAgentSettings } from './agent/http.js';
+import { startProviderImport } from './runtime/provider-import.js';
 
 const dir = resolve('.local');
 const secretNames = ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', 'TRADE_ALERT_API_ORIGIN', 'WEBHOOK_SIGNING_SECRET', 'WEBHOOK_ID',
@@ -71,13 +72,33 @@ async function webhook(action: string, args: string[], secret: Record<string, st
     requireThat(r.ok, `WEBHOOK_MANAGEMENT_HTTP_${r.status}`);
     return r.status === 204 ? {} : z.record(z.string(), z.unknown()).parse(JSON.parse(await readBounded(r)));
   };
+  const readStatus = async () => {
+    const raw = await request();
+    if ('webhook' in raw) {
+      // Only the documented null envelope establishes absence. Unknown nested
+      // registration shapes must never authorize replacing an existing callback.
+      requireThat(Object.keys(raw).length === 1 && raw.webhook === null, 'WEBHOOK_STATUS_UNSUPPORTED');
+      return { webhookId: null, status: 'unregistered', url: null, verifiedAt: null };
+    }
+    const absent = raw.webhookId === null || raw.status === 'unregistered';
+    if (absent) {
+      requireThat((raw.webhookId === undefined || raw.webhookId === null) &&
+        (raw.status === undefined || raw.status === 'unregistered') &&
+        (raw.url === undefined || raw.url === null) &&
+        (raw.verifiedAt === undefined || raw.verifiedAt === null), 'WEBHOOK_STATUS_UNSUPPORTED');
+    } else {
+      requireThat(typeof raw.webhookId === 'string' && raw.webhookId.length > 0 &&
+        typeof raw.status === 'string' && raw.status.length > 0, 'WEBHOOK_STATUS_UNSUPPORTED');
+    }
+    return raw;
+  };
   if (action === 'status') {
-    const r = await request(); out({ webhookId: r.webhookId, status: r.status, url: r.url, verifiedAt: r.verifiedAt }); return;
+    const r = await readStatus(); out({ webhookId: r.webhookId, status: r.status, url: r.url, verifiedAt: r.verifiedAt }); return;
   }
   if (action === 'register') {
     const url = new URL(args[0] ?? '');
     requireThat(url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash && (!url.port || url.port === '443'), 'INVALID_CALLBACK');
-    const existing = await request();
+    const existing = await readStatus();
     // Only a documented unregistered response permits replacement without an explicit flag.
     const absent = existing.webhookId === null || existing.status === 'unregistered';
     requireThat(absent || args.includes('--replace-existing'), 'EXISTING_CALLBACK_REPLACEMENT_REQUIRES_APPROVAL');
@@ -97,12 +118,12 @@ async function main() {
   const [cmd = 'help', ...args] = process.argv.slice(2).filter(v => v !== '--json');
   if (cmd === 'help') {
     out({ name: 'Open Source Tradebot', mode: 'SIMULATION', commands: [
-      'setup', 'secret NAME', 'serve', 'select-mode live|simulation', 'deployment-plan WORKER_NAME', 'upload-secrets --confirm', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'select-strategy overnight-condor-v1',
+      'setup', 'secret NAME', 'provider-import', 'serve', 'select-mode live|simulation', 'deployment-plan WORKER_NAME', 'upload-secrets --confirm', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'select-strategy overnight-condor-v1',
       'select-broker tradier|tastytrade sandbox|production ACCOUNT_ID', 'connections',
       'preview CONFIG.json', 'configure CONFIG.json', 'quantities SPX RUT REVISION', 'pause', 'resume',
       'prepare-live', 'activate-live PROPOSAL_ID --confirm-live', 'deactivate-live', 'baseline', 'recover', 'status', 'latest-alerts', 'working-orders', 'fills', 'diagnostics', 'export',
       'cancel OPAQUE_INTENT_ID', 'backup FILE', 'restore FILE --confirm', 'webhook status|register URL [--replace-existing]|verify|test|delete --confirm',
-      'agent-setup HTTPS_RUNTIME_ORIGIN CALLBACKS.json',
+      'agent-setup HTTPS_RUNTIME_ORIGIN CALLBACKS.json', 'upload-secrets --agent-test --confirm',
       'upgrade', 'uninstall'], output: 'JSON is always secret-free; --json is accepted.', readiness: readiness() }); return;
   }
   if (cmd === 'setup') {
@@ -149,28 +170,58 @@ async function main() {
       next: 'The member privately saves this key in their password manager. Never read it into agent output. After approval, upload secrets and connect each agent with OAuth automatic registration. See docs/mobile-agents.md.' }); return;
   }
   if (cmd === 'upload-secrets') {
-    requireThat(args.length === 1 && args[0] === '--confirm', 'HOSTED_SECRET_UPLOAD_REQUIRES_CONFIRMATION');
+    const agentTest = args.includes('--agent-test');
+    requireThat(args.includes('--confirm') && args.length === (agentTest ? 2 : 1) &&
+      args.every(arg => arg === '--confirm' || arg === '--agent-test'), 'HOSTED_SECRET_UPLOAD_REQUIRES_CONFIRMATION');
     const config = configSchema.parse(await readJson(resolve(dir, 'config.json')));
     const worker = z.object({ name: z.string().regex(/^[a-z][a-z0-9-]{2,50}$/) }).parse(await readJson(resolve(dir, 'worker.json')));
-    const names = ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', 'TRADE_ALERT_API_ORIGIN', ...(config.broker === 'tradier' ? ['TRADIER_ACCESS_TOKEN'] : ['TASTYTRADE_CLIENT_SECRET', 'TASTYTRADE_REFRESH_TOKEN'])];
+    if (agentTest) {
+      requireThat(config.mode === 'SIMULATION' && config.paused && !config.liveEnabled && config.accountId === null &&
+        config.strategySettings.quantities.SPX === 0 && config.strategySettings.quantities.RUT === 0, 'AGENT_TEST_REQUIRES_EMPTY_PAUSED_SIMULATION');
+      requireThat(Object.keys(secret).every(name => name === 'CONTROL_TOKEN' || name.startsWith('AGENT_')), 'AGENT_TEST_MUST_NOT_HAVE_TRADING_CREDENTIALS');
+    }
+    const names = agentTest ? ['CONTROL_TOKEN'] : ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', 'TRADE_ALERT_API_ORIGIN', ...(config.broker === 'tradier' ? ['TRADIER_ACCESS_TOKEN'] : ['TASTYTRADE_CLIENT_SECRET', 'TASTYTRADE_REFRESH_TOKEN'])];
     requireThat(names.every(name => secret[name]), 'REQUIRED_HOSTED_SECRETS_MISSING');
     for (const optional of ['WEBHOOK_SIGNING_SECRET', 'WEBHOOK_ID']) if (secret[optional]) names.push(optional);
     if (secret.AGENT_ORIGIN || secret.AGENT_OWNER_KEY || secret.AGENT_REDIRECT_URIS) {
       validateAgentSettings(secret); names.push('AGENT_ORIGIN', 'AGENT_OWNER_KEY', 'AGENT_REDIRECT_URIS');
     }
-    providerOrigin(secret.TRADE_ALERT_API_ORIGIN ?? '');
+    if (!agentTest) providerOrigin(secret.TRADE_ALERT_API_ORIGIN ?? '');
     const values = Object.fromEntries(names.map(name => [name, secret[name]]));
     const child = spawn(process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), 'secret', 'bulk', '--config', resolve(dir, 'worker.json')],
       { stdio: ['pipe', 'ignore', 'ignore'] });
     const finished = new Promise<number | null>((resolve, reject) => { child.once('error', reject); child.once('close', resolve); });
     child.stdin.on('error', () => undefined); child.stdin.end(JSON.stringify(values));
     requireThat(await finished === 0, 'HOSTED_SECRET_UPLOAD_FAILED');
-    out({ uploaded: names, worker: worker.name, values: '[REDACTED]', next: 'Verify and test your webhook, baseline current alerts, then follow docs/live-setup.md.' }); return;
+    out({ uploaded: names, worker: worker.name, values: '[REDACTED]', next: agentTest
+      ? 'Verify the separate test runtime is paused in simulation with no account, then follow docs/mobile-agents.md. No trading credentials were uploaded.'
+      : 'Verify and test your webhook, baseline current alerts, then follow docs/live-setup.md.' }); return;
   }
   if (cmd === 'secret') {
     const name = z.enum(secretNames).parse(args[0]); const value = await hiddenInput(); requireThat(value, 'EMPTY_SECRET');
     if (name === 'TRADE_ALERT_API_ORIGIN') providerOrigin(value);
     await saveSecrets({ ...secret, [name]: value }); out({ stored: name, value: '[REDACTED]' }); return;
+  }
+  if (cmd === 'provider-import') {
+    requireThat(args.length === 0 && secret.CONTROL_TOKEN, 'RUN_SETUP_FIRST');
+    const checkDraft = async () => {
+      const config = configSchema.parse(await readJson(resolve(dir, 'config.json')));
+      requireThat(config.paused && !config.liveEnabled, 'PAUSED_SETUP_REQUIRED');
+    };
+    await checkDraft();
+    const importer = await startProviderImport({ save: async ({ origin, key }) => {
+      await checkDraft();
+      const current = await secrets();
+      requireThat((!current.TRADE_ALERT_API_ORIGIN || current.TRADE_ALERT_API_ORIGIN === origin) &&
+        (!current.TRADE_ALERT_API_KEY || current.TRADE_ALERT_API_KEY === key), 'EXISTING_PROVIDER_REQUIRES_PRIVATE_REVIEW');
+      await saveSecrets({ ...current, TRADE_ALERT_API_ORIGIN: origin, TRADE_ALERT_API_KEY: key });
+    } });
+    out({ privateSetupUrl: importer.url, expiresInSeconds: 600,
+      next: 'Open on this computer. The member pastes the complete private connection block and clicks Save connection. Do not inspect the filled form or collect its contents in chat.' });
+    const stop = () => importer.close(); process.once('SIGINT', stop); process.once('SIGTERM', stop);
+    const result = await importer.completed;
+    process.removeListener('SIGINT', stop); process.removeListener('SIGTERM', stop);
+    out({ providerImport: result, credentialsDisplayed: false, uploaded: false, liveEnabled: false }); return;
   }
   if (cmd === 'serve') {
     requireThat(secret.CONTROL_TOKEN && secret.CONTROL_TOKEN.length >= 32, 'RUN_SETUP_FIRST');

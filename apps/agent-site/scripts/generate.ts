@@ -51,14 +51,17 @@ async function emit(path: string, contents: string | Uint8Array) {
 }
 async function resource(name: string, contents: string | Uint8Array, mediaType: string) {
   const bytes = typeof contents === 'string' ? Buffer.from(contents) : contents;
-  resources[name] = { href: `${prefix}/${name}`, sha256: hash(bytes), bytes: bytes.length, mediaType };
-  await emit(`${prefix}/${name}`, bytes);
+  // Amplify redirects extensionless file URLs to directories. Keep the bundle's
+  // standard LICENSE filename, but serve its standalone download as plain text.
+  const publishedName = name === 'LICENSE' ? 'LICENSE.txt' : name;
+  resources[name] = { href: `${prefix}/${publishedName}`, sha256: hash(bytes), bytes: bytes.length, mediaType };
+  await emit(`${prefix}/${publishedName}`, bytes);
 }
 for (const file of files.filter(file => /^(docs\/|README\.md$|AGENTS\.md$|CLAUDE\.md$|DISCLAIMER\.md$|SECURITY\.md$|LICENSE$|config\.)/.test(file.path))) {
   await resource(file.path, Buffer.from(file.data, 'base64'), file.path.endsWith('.json') ? 'application/json' : 'text/plain; charset=utf-8');
   // Human-readable links track the latest release; agents still pin manifest resources.
   if (file.path.startsWith('docs/') || ['DISCLAIMER.md', 'LICENSE'].includes(file.path)) {
-    await emit(`/guides/${file.path.replace(/^docs\//, '')}`, Buffer.from(file.data, 'base64'));
+    await emit(`/guides/${file.path === 'LICENSE' ? 'LICENSE.txt' : file.path.replace(/^docs\//, '')}`, Buffer.from(file.data, 'base64'));
   }
 }
 await resource('control.schema.json', json(z.toJSONSchema(commandSchema)), 'application/json');
@@ -117,9 +120,9 @@ const instructions = {
     { id: 'verify', action: 'In the extracted folder, install Node.js 22.23+ if needed, then run these commands. They use simulation/mock brokers. The installer has not installed dependencies or enabled trading.',
       commands: ['npm ci', 'npm run validate', 'npm run test:runtime', 'npm run demo', 'npm run cli -- setup'] },
     { id: 'choose', action: 'Explain that installation passed and trading remains off. Confirm the chosen provider supplies both an authenticated alert API and a signed webhook, check its supported adapter, then ask for the broker. Do not end at a technical test report.', catalog: `${prefix}/strategies.json` },
-    { id: 'configure', action: 'Guide private credentials, explicit account and settings using the selected strategy guide and member live setup. Run commands only in the member installation.', document: `${prefix}/docs/live-setup.md` },
+    { id: 'configure', action: 'Use one permanent live-capable installation, paused until final approval; practice checks do not require a second deployment. Guide broker credentials and explicit account selection first, then strategy API credentials and signed webhook requirements, followed by remaining settings. When the provider supplies a complete private connection block, use provider-import and the provider handoff guide to open the local private setup window; never collect the block in chat. Register and verify the webhook only after the approved HTTPS receiver exists. Ask one question at a time and skip completed decisions. Run commands only in the member installation.', document: `${prefix}/docs/live-setup.md`, documents: [`${prefix}/docs/provider-handoff.md`] },
     { id: 'host', action: 'Follow the full Cloudflare guide. Perform technical setup for the member: authentication handoff, prepared configuration, approved deployment, SQLite provisioning, private secret upload and deployed checks. The member must still sign in, authorize access, enter credentials privately and approve hosting; never promise account creation is their only step. The public site cannot receive alerts or run the bot.', document: `${prefix}/docs/cloudflare-setup.md` },
-    { id: 'phone', action: 'Offer the optional member-owned MCP/OAuth connection. Follow the mobile agent guide, obtain exact approved callbacks, privately provide the owner key, and verify the actual phone client while trading is paused. The agent must never enter the owner key or approve a proposal on the member’s behalf.', document: `${prefix}/docs/mobile-agents.md` },
+    { id: 'phone', action: 'Offer the optional member-owned MCP/OAuth connection on the same permanent installation. Reserve isolated test Workers for explicitly requested diagnostics/development. Follow the mobile agent guide, obtain exact approved callbacks, privately provide the owner key, and verify the actual phone client while trading is paused. The agent must never enter the owner key or approve a proposal on the member’s behalf. After success, continue any missing broker/account setup, then strategy API and signed webhook verification using the setup agent with private terminal access; MCP alone cannot configure credentials. Do not end at a phone-success report or restart completed setup.', document: `${prefix}/docs/mobile-agents.md` },
     { id: 'activate', action: 'Complete integration verification, baseline and current preflight. Present the exact proposal and wait for explicit member live-trading approval. An unavailable prerequisite stays blocked.', document: `${prefix}/docs/live-setup.md` },
     { id: 'operate', action: 'Use the member connection for routine phone controls or the CLI for technical maintenance. Preserve all durable state and guards across upgrades; never overwrite an existing installation with the bootstrap installer.', document: `${prefix}/docs/operations.md` },
   ],

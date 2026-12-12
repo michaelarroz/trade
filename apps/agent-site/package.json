@@ -12,6 +12,7 @@
     "build": "npm run generate && next build --webpack",
     "test": "node --test test/*.test.mjs",
     "test:installation": "node scripts/test-installation.mjs",
+    "verify:deployment": "node scripts/verify-deployment.mjs",
     "preview": "node scripts/preview.mjs"
   },
   "dependencies": {
