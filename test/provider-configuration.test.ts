@@ -29,7 +29,7 @@ test('API reads use the configured origin, fixed contract path and no redirect f
     try {
       const provider = new AlertApiProvider(store, 'fixture-only', origin, async (url, init) => {
         assert.equal(url, origin + '/api/bot/alerts');
-        assert.equal(init?.redirect, 'error');
+        assert.equal(init?.redirect, 'manual');
         assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-only');
         return Response.json(snapshot(start));
       });

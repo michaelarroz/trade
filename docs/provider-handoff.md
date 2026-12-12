@@ -1,5 +1,7 @@
 # One-paste private provider connection
 
+**Connecting both broker and feed?** Use the [single private setup window](private-setup.md). It guides both connections in one tab and waits for the setup agent before each next step. The commands below also support completing just one missing connection.
+
 An alert provider can put a **Copy private bot connection** button in its member API area. It copies one complete connection block containing the member's key and the provider's URLs. The member pastes it into the private setup window opened by their setup agent, then clicks **Save connection**. Do not paste it into an AI conversation, the public instructions website, a support message or a URL.
 
 Show only this short instruction beside the button: “Copy this connection block into the private setup window opened by your bot’s setup agent. It contains your API key. Do not paste it into chat.” The member does not need to find and enter the origin, key and endpoints separately. Generate the block only for the authenticated member, on an explicit copy action. Do not put it in analytics, server logs, page URLs or third-party scripts.
@@ -37,5 +39,7 @@ The local window is not available on a different phone or from a hosted coding-a
 After a successful import, the setup agent continues automatically with the authorized read-only provider description and alert checks. Inspect webhook registration, obtain outstanding hosting and registration/replacement approval, upload only to the member-approved runtime, and complete signed verification/test. Keep trading paused through configuration, baseline and preflight. Live activation requires the member's separate explicit review.
 
 ## Provider contract remains unchanged
+
+For a single settings review after importing this same connection block, publish the optional typed `configurationProposal` in the authenticated API description as documented in [the provider contract](provider-contract.md#optional-structured-settings-proposal). Do not add fields to the private connection block. The agent can fetch and validate the proposed timing and pricing; the member keeps control of quantities, account and approval.
 
 Use [the API and signed webhook contract](provider-contract.md). Registration must return `webhookId`, `version: 1`, the full `signingSecret`, `verificationToken` and `verificationExpiresAt`. The approximately 30-minute expiry applies to verification, not the signing secret itself. API-key rotation requires re-registration. The provider may offer polling to other clients, but this bot requires both authenticated API access and a verified signed webhook for live activation.

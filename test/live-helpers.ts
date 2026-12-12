@@ -5,6 +5,9 @@ import { createEngine } from '../src/runtime/engine.js';
 import { type Fetcher, ALERT_PATH, DESCRIPTION_PATH } from '../src/providers/alert-api.js';
 import { snapshot, simulationConfig, start } from './helpers.js';
 
+import { calendarCsvFixture } from './calendar-fixture.js';
+import { CBOE_HOLIDAYS_URL } from '../src/brokers/session-calendar.js';
+
 const ALERT_URL = 'https://alerts.example.com' + ALERT_PATH;
 const DESCRIPTION_URL = 'https://alerts.example.com' + DESCRIPTION_PATH;
 
@@ -17,7 +20,11 @@ export async function liveHarness(broker: Config['broker'] = 'tradier', index: I
   let current: Snapshot = { ...snapshot(now), data: [] };
   type Raw = Record<string, unknown>;
   const orders = new Map<string, Raw>(); const calls: { method: string; path: string; body?: Raw }[] = [];
-  let nextId = 100; let loseSubmit = false, loseReplace = false, hideOrders = false, quoteOffset = 0;
+  let nextId = 100; let loseSubmit = false, loseReplace = false, hideOrders = false, quoteOffset = 0, buyingPower = 100000;
+  let rejectSubmit = false, rejectReplace = false;
+  const rejected = () => Response.json(broker === 'tradier' ? { errors: { error: 'InitialMargin' } }
+    : { error: { code: 'preflight_check_failure', message: 'Synthetic rejection', errors: [{ code: 'margin_check_failed', message: 'Synthetic insufficient funds' }] } },
+    { status: broker === 'tradier' ? 200 : 422 });
   const symbols = index === 'SPX' ? ['SPXW261202P06000000', 'SPXW261202P06005000', 'SPXW261202C06100000', 'SPXW261202C06105000'] :
     ['RUTW261202P02000000', 'RUTW261202P02005000', 'RUTW261202C02100000', 'RUTW261202C02105000'];
   const tastySymbols = symbols.map(s => s.replace(`${index}W`, `${index}W  `));
@@ -25,8 +32,9 @@ export async function liveHarness(broker: Config['broker'] = 'tradier', index: I
   const calendar = [1, 2, 3].map(day => ({ date: `2026-12-0${day}`, close: `2026-12-0${day}T21:00:00Z` }));
   const http: Fetcher = async (input, init) => {
     const url = new URL(String(input)), path = url.pathname, method = init?.method ?? 'GET';
-    assert.ok(['alerts.example.com', 'api.tradier.com', 'api.tastyworks.com'].includes(url.hostname));
-    assert.equal(init?.redirect, 'error');
+    assert.ok(['alerts.example.com', 'api.tradier.com', 'api.tastyworks.com', 'www.cboe.com'].includes(url.hostname));
+    assert.equal(init?.redirect, 'manual');
+    if (String(input) === CBOE_HOLIDAYS_URL) { assert.equal(new Headers(init?.headers).has('authorization'), false); return new Response(calendarCsvFixture); }
     if (String(input) === DESCRIPTION_URL) return Response.json({ version: 1, readOnly: true, pollingIntervalSeconds: 30,
       alerts: '/api/bot/alerts', webhook: { registration: '/api/bot/webhook', verification: '/api/bot/webhook/verify', test: '/api/bot/webhook/test' } });
     if (String(input) === ALERT_URL) return Response.json({ ...current, generatedAt: new Date(now).toISOString() });
@@ -52,7 +60,7 @@ export async function liveHarness(broker: Config['broker'] = 'tradier', index: I
     }
     if (path.endsWith('/trading-status')) return Response.json({ data: { 'account-number': 'TEST1234', 'is-closed': false,
       'is-frozen': false, 'is-closing-only': false, 'is-risk-reducing-only': false, 'is-in-margin-call': false } });
-    if (path.endsWith('/balances')) return Response.json(broker === 'tradier' ? { balances: { account_number: 'TEST1234', account_type: 'margin', margin: { option_buying_power: 100000 } } } : { data: { 'account-number': 'TEST1234', 'derivative-buying-power': '100000' } });
+    if (path.endsWith('/balances')) return Response.json(broker === 'tradier' ? { balances: { account_number: 'TEST1234', account_type: 'margin', margin: { option_buying_power: buyingPower } } } : { data: { 'account-number': 'TEST1234', 'derivative-buying-power': String(buyingPower) } });
     if (path.endsWith('/positions')) return Response.json(broker === 'tradier' ? { positions: 'null' } : { data: { items: [] } });
     const preview = path.endsWith('/dry-run') || body?.preview === 'true';
     if (preview) {
@@ -64,6 +72,7 @@ export async function liveHarness(broker: Config['broker'] = 'tradier', index: I
     if (path.endsWith('/orders') && method === 'GET') return Response.json(broker === 'tradier' ? { orders: orders.size === 0 ? 'null' : { order: hideOrders ? [] : [...orders.values()] } } :
       { data: { items: hideOrders ? [] : [...orders.values()] }, pagination: { 'page-offset': 0, 'total-pages': 1 } });
     if (path.endsWith('/orders') && method === 'POST') {
+      if (rejectSubmit) return rejected();
       const id = String(++nextId);
       const row: Raw = broker === 'tradier' ? { id, status: 'open', tag: body!.tag, leg: symbols.map((symbol, n) => ({
         option_symbol: symbol, side: body![`side[${n}]`], quantity: Number(body![`quantity[${n}]`]), exec_quantity: 0, avg_fill_price: 0 })) } :
@@ -76,6 +85,7 @@ export async function liveHarness(broker: Config['broker'] = 'tradier', index: I
     if (method === 'GET') return Response.json(broker === 'tradier' ? { order } : { data: order });
     if (method === 'DELETE') { order.status = broker === 'tradier' ? 'canceled' : 'Cancelled'; return Response.json({}); }
     if (method === 'PUT') {
+      if (rejectReplace) return rejected();
       assert.equal(broker, 'tastytrade'); assert.equal(body!['external-identifier'], order['external-identifier']);
       assert.equal((body!.legs as Raw[])[0]!.quantity, (order.legs as Raw[])[0]!.quantity);
       const next = String(++nextId); order.status = 'Cancelled';
@@ -96,5 +106,6 @@ export async function liveHarness(broker: Config['broker'] = 'tradier', index: I
   const advance = (ms = 30000) => { now += ms; };
   return { store, engine, config, http, secrets, orders, calls, activate, notify, advance, now: () => now,
     setLoseSubmit: () => { loseSubmit = true; }, setLoseReplace: () => { loseReplace = true; }, setHideOrders: (v: boolean) => { hideOrders = v; },
-    setQuoteOffset: (v: number) => { quoteOffset = v; } };
+    setQuoteOffset: (v: number) => { quoteOffset = v; }, setBuyingPower: (v: number) => { buyingPower = v; },
+    setRejectSubmit: (v: boolean) => { rejectSubmit = v; }, setRejectReplace: (v: boolean) => { rejectReplace = v; } };
 }

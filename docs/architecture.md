@@ -18,7 +18,7 @@ The internal model in `src/lab` is a third, isolated surface: a React mobile int
 
 ## Strategy-specific settings
 
-The config selects `strategy`, then places policy in `strategySettings`. For Overnight Options those are SPX/RUT quantities, supported level range, pricing, timing and risk. Overnight Options binds Tradier to market-only and tastytrade to ladder-only. The registry owns these modes. They are not an assertion about every broker API or every future strategy.
+The config selects `strategy`, then places policy in `strategySettings`. For Overnight Options those are SPX/RUT quantities, supported level range, pricing and timing. Overnight Options binds Tradier to market-only and tastytrade to ladder-only. The registry owns these modes. They are not an assertion about every broker API or every future strategy.
 
 The initial coordinator's plan/alert types are specialized for the only implemented strategy. Extending the registry alone is insufficient to add a strategy: add the new provider and policy, extend the discriminated configuration and intent types, inject its calendar/execution rules, update control/documentation and test its full recovery lifecycle. Preserve explicit provider/strategy namespaces. Do not silently reuse Overnight Options's two-index split, four-leg order shape, timing, pricing or guards for another strategy. Add no selector entry before its adapter works.
 

@@ -2,10 +2,11 @@ import { assertCompatibleLedger } from './compatibility.js';
 import { Coordinator } from '../coordinator.js';
 import { type Store } from '../storage.js';
 import { configSchema, defaultConfig } from '../model.js';
-import { digest, AlertApiProvider, type Fetcher } from '../providers/alert-api.js';
+import { digest, AlertApiProvider, type Fetcher, runtimeFetch } from '../providers/alert-api.js';
 import { SimulationBroker } from '../brokers/simulation.js';
 import { TradierConnection, TastytradeConnection } from '../brokers/connections.js';
 import { LiveBroker } from '../brokers/live.js';
+import { SessionCalendarVerifier } from '../brokers/session-calendar.js';
 import type { AgentSecrets } from '../agent/http.js';
 
 export interface RuntimeSecrets extends AgentSecrets {
@@ -16,7 +17,7 @@ async function cipherKey(control: string) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(control));
   return crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
-export async function createEngine(store: Store, secrets: RuntimeSecrets, http: Fetcher = fetch, clock = Date.now) {
+export async function createEngine(store: Store, secrets: RuntimeSecrets, http: Fetcher = runtimeFetch, clock = Date.now) {
   const fingerprint = await digest(JSON.stringify(secrets));
   await store.atomic(async tx => {
     assertCompatibleLedger(new Map<string, unknown>([
@@ -45,7 +46,9 @@ export async function createEngine(store: Store, secrets: RuntimeSecrets, http: 
     await store.atomic(tx => tx.put('oauthRefresh', { iv: [...iv], bytes: [...new Uint8Array(bytes)] }));
   });
   const simulation = new SimulationBroker(store);
-  return new Coordinator(store, new AlertApiProvider(store, secrets.TRADE_ALERT_API_KEY ?? '', secrets.TRADE_ALERT_API_ORIGIN ?? '', http), config =>
-    config.mode === 'SIMULATION' ? simulation : new LiveBroker(store, config, config.broker === 'tradier' ? tradier : tasty, clock),
+  const provider = new AlertApiProvider(store, secrets.TRADE_ALERT_API_KEY ?? '', secrets.TRADE_ALERT_API_ORIGIN ?? '', http);
+  const calendarVerifier = new SessionCalendarVerifier(store, http);
+  return new Coordinator(store, provider, config =>
+    config.mode === 'SIMULATION' ? simulation : new LiveBroker(store, config, config.broker === 'tradier' ? tradier : tasty, clock, calendarVerifier),
   { simulationOnly: true, sessions: [] }, clock);
 }

@@ -11,9 +11,13 @@ export function timing(alert: Alert, config: Config, calendar: Calendar, now: nu
   requireThat(Date.parse(alert.expiresAt) > now && alert.status === 'open', 'ALERT_NOT_OPEN');
   const close = Date.parse(session.close);
   requireThat(Number.isFinite(close) && easternDate(close) === session.date, 'INVALID_CALENDAR');
-  return { open: close + config.strategySettings.timing.openMinutesAfterClose * 60000,
-    entry: close + config.strategySettings.timing.entryMinutesAfterClose * 60000,
-    cancel: close + config.strategySettings.timing.cancelMinutesAfterClose * 60000 };
+  const cutoff = session.entrySessionEndsAt ? Date.parse(session.entrySessionEndsAt) : Infinity;
+  if (config.mode === 'LIVE') requireThat(Number.isFinite(cutoff), 'REGULAR_SESSION_CUTOFF_UNVERIFIED');
+  const window = { open: close + config.strategySettings.timing.openMinutesAfterClose * 60000,
+    entry: Math.min(close + config.strategySettings.timing.entryMinutesAfterClose * 60000, cutoff),
+    cancel: Math.min(close + config.strategySettings.timing.cancelMinutesAfterClose * 60000, cutoff) };
+  requireThat(window.open < window.entry, 'NO_PERMITTED_ENTRY_WINDOW');
+  return window;
 }
 export function pair(snapshot: Snapshot, config: Config, calendar: Calendar, now: number) {
   const spx = snapshot.data.find(r => r.symbol === 'SPX')?.alert;
@@ -41,11 +45,11 @@ export function initialCredit(config: Config, index: Index): number | null {
   return Math.max(p.start, p.floors[index]);
 }
 export function construct(alert: Alert, quantity: number, config: Config, preflight: Preflight, now: number, correlation: string) {
-  requireThat(config.strategySettings.risk && config.accountId, 'RISK_OR_ACCOUNT_UNCONFIGURED');
+  requireThat(config.accountId, 'ACCOUNT_UNCONFIGURED');
   requireThat(preflight.permissions && !preflight.existingExposure, 'ACCOUNT_EXPOSURE_OR_PERMISSION');
   requireThat(Number.isFinite(preflight.buyingPower) && preflight.buyingPower >= 0 &&
     Number.isFinite(preflight.feesPerCondor) && preflight.feesPerCondor >= 0, 'INVALID_ACCOUNT_EVIDENCE');
-  requireThat(quantity > 0 && quantity <= config.strategySettings.risk.maxContracts, 'CONTRACT_LIMIT');
+  requireThat(Number.isSafeInteger(quantity) && quantity > 0, 'INVALID_QUANTITY');
   const strikes = [alert.strikes.putBuy, alert.strikes.putSell, alert.strikes.callSell, alert.strikes.callBuy];
   const contracts = strikes.map((strike, n) => {
     const found = preflight.contracts.filter(c => c.index === alert.symbol && c.expiration === alert.expirationDate &&
@@ -54,7 +58,7 @@ export function construct(alert: Alert, quantity: number, config: Config, prefli
     const c = found[0]!;
     requireThat(c.multiplier === 100 && c.tick > 0 && Number.isFinite(c.tick) && c.tradableUntil > now, 'INSTRUMENT_RULES_UNVERIFIED');
     requireThat(Number.isFinite(c.bid) && Number.isFinite(c.ask) && c.bid >= 0 && c.ask > 0 && c.bid <= c.ask &&
-      c.realtime && now >= c.quotedAt && now - c.quotedAt <= config.strategySettings.risk!.maxQuoteAgeSeconds * 1000, 'QUOTES_UNVERIFIED');
+      c.realtime && Number.isFinite(c.quotedAt) && c.quotedAt > 0 && now >= c.quotedAt, 'QUOTES_UNVERIFIED');
     return c;
   });
   requireThat(new Set(contracts.map(c => c.symbol)).size === 4, 'DUPLICATE_LEG');
@@ -71,7 +75,6 @@ export function construct(alert: Alert, quantity: number, config: Config, prefli
       Math.abs(v / c.tick - Math.round(v / c.tick)) < 1e-7)), 'INVALID_LADDER_TICK');
   }
   const loss = (width - worstCredit) * 100 * quantity + fees;
-  requireThat(fees <= config.strategySettings.risk.maxFees && loss <= config.strategySettings.risk.maxDefinedLoss, 'RISK_LIMIT');
   const order: OrderArgs = { index: alert.symbol, expiration: alert.expirationDate, quantity,
     legs: contracts.map((c, n) => ({ symbol: c.symbol, quantity, side: n === 0 || n === 3 ? 'Buy to Open' : 'Sell to Open' })),
     credit, correlation, accountId: config.accountId, broker: config.broker, environment: config.environment };

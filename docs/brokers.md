@@ -1,6 +1,16 @@
 # Personal broker connections
 
+**Connecting both broker and feed?** Use the [single private setup window](private-setup.md). It guides both connections in one tab and waits for the setup agent before each next step. The commands below also support completing just one missing connection.
+
 Each installation belongs to one member using their own account and credentials. A personal API grant is not permission to run a centrally operated multi-user brokerage service. Follow the broker's account and API requirements. The framework has separate read/preview transport helpers and live execution adapters gated by persisted member approval and bot-owned intents.
+
+## Private local credential window
+
+During paused initial setup, the setup agent runs `npm run cli -- broker-import tradier` or `npm run cli -- broker-import tastytrade` in the member's existing installation, then opens the returned local URL on that same computer. The member privately pastes the Tradier API Access token, or enters the tastytrade OAuth client secret and refresh token, and clicks **Save connection**. Fields are masked. Never enter a brokerage password, paste these credentials in chat, or have the agent inspect/screenshot the filled form.
+
+The temporary window closes after one successful save or ten minutes. It saves only the selected broker's credentials in the private local secret file and reports success without values. It makes no broker requests, selects no account, changes no trading settings, and does not upload or enable trading. Different existing credentials require a separate private replacement review rather than silent overwrite. After saving, the setup agent continues authorized read-only checks and explicit account selection, then the strategy API/webhook setup. Broker keys are uploaded only to the member's approved hosting through the normal reviewed deployment workflow.
+
+This local setup page is not hosted on the public website or accessible from another phone. If a local browser window is unavailable, use the existing hidden terminal prompts or continue with a local coding agent. Routine phone management remains available after hosting and agent connection setup.
 
 ## Distribution and authorization review
 

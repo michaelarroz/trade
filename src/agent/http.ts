@@ -18,15 +18,15 @@ const settingsInput = z.object({ expectedRevision: z.number().int().positive(), 
 const intentInput = z.object({ intentId: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 const proposalInput = z.object({ proposalId: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 const tools = [
-  ['tradebot_status', 'Read bot status, masked account, current settings and readiness. Use before proposing changes.', empty, true],
+  ['tradebot_status', 'Read bot status, masked account, settings, readiness and persistent fill/buying-power notices. Use before proposing changes. Notices are read on request; this tool does not subscribe to automatic notifications.', empty, true],
   ['tradebot_working_orders', 'Read recorded bot-owned working orders, including uncertain outcomes. These are not a fresh broker position check.', empty, true],
-  ['tradebot_fills', 'Read recorded fills. Simulation is labeled; unknown prices remain unknown.', empty, true],
-  ['tradebot_diagnostics', 'Read runtime diagnostics and pending-work counts.', empty, true],
+  ['tradebot_fills', 'Read recorded fill prices, contract quantities, symbols, broker and masked account. Quantities count four-leg spreads. Simulation is labeled; unknown prices remain unknown. Submitted limits are not fill prices.', empty, true],
+  ['tradebot_diagnostics', 'Read runtime diagnostics, persistent fill/buying-power notices and pending-work counts.', empty, true],
   ['tradebot_proposal_status', 'Read the state of a proposal created by this connection. APPLYING or FAILED is not permission to retry. Expired proposals require a fresh review.', proposalInput, true],
   ['tradebot_pause', 'Pause new entries immediately when the member asks. Does not cancel working orders or close positions; recovery and deadline cancellation continue.', empty, false],
   ['tradebot_deactivate', 'Disable live activation when the member asks. Does not close positions or cancel all working orders.', empty, false],
   ['tradebot_disconnect', 'Revoke only this agent connection when the member asks. This does not pause the bot or close positions; pause first if requested.', empty, false],
-  ['tradebot_propose_settings', 'Propose member-chosen strategy quantities, pricing, timing and risk settings. Returns an owner review link; never applies settings itself. Applying pauses trading and revokes activation.', settingsInput, false],
+  ['tradebot_propose_settings', 'Propose member-chosen strategy quantities, pricing and timing. Returns an owner review link; never applies settings itself. Applying pauses trading and revokes activation.', settingsInput, false],
   ['tradebot_propose_resume', 'Prepare an owner review link to resume the existing configuration. Does not enable live trading or bypass readiness.', empty, false],
   ['tradebot_propose_activation', 'Check current preflight and prepare live activation for owner review. Does not activate or submit an order. Never use without the member requesting activation review.', empty, false],
   ['tradebot_propose_cancel', 'Prepare owner review of cancellation for one known bot-owned intent. Cancellation is not confirmed until broker reconciliation; filled positions are not closed.', intentInput, false],
@@ -37,7 +37,7 @@ export const agentToolDefinitions = tools.map(([name, description, schema, readO
   annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly, idempotentHint: readOnly || ['tradebot_pause', 'tradebot_deactivate'].includes(name), openWorldHint: !readOnly },
   securitySchemes: [{ type: 'oauth2', scopes: readOnly || name === 'tradebot_disconnect' ? ['bot:read'] : ['bot:read', 'bot:manage'] }],
 }));
-const instructions = 'You manage the member’s own Open Source Tradebot installation. Ask for the member’s settings; never invent quantities, risk or accounts. Use status before changes. Proposals require the owner to open a private review link and approve; you cannot approve for them. Never request broker keys or the owner key in chat. Pause does not close positions. Recorded fills may be synthetic. Confirm real orders directly with the broker. Only Overnight Options is live-capable.';
+const instructions = 'You manage the member’s own Open Source Tradebot installation. Use validated provider configuration as a proposal for one plain-language member review; preserve prior choices and never invent missing quantities, timing, pricing or accounts. Use status before changes. Proposals require the owner to open a private review link and approve; you cannot approve for them. Never request broker keys or the owner key in chat. Pause does not close positions. Report broker-confirmed insufficient-buying-power rejection notices and ask whether the member wants to review quantities; never resize or retry automatically. Report fills with actual price, quantity and masked account; submitted limits and acknowledgements are not fills. Recorded fills may be synthetic. Notice cursors identify updates but do not enable push delivery. Confirm real orders directly with the broker. Only Overnight Options is live-capable.';
 type RecordData = { expires: number; epoch: string; kind: string; [key: string]: unknown };
 type Grant = RecordData & { client: string; resource: string; scope: string; family: string };
 type Review = { action: string; current: Config; proposed?: Config; intentId?: string; order?: unknown; preflight?: unknown };
@@ -62,10 +62,7 @@ function settingRows(c: Config): [string, string][] {
     ['Trading', c.paused ? 'Paused' : 'Running'], ['Live activation', c.liveEnabled ? 'Enabled' : 'Disabled'],
     ['SPX base quantity', String(s.quantities.SPX)], ['RUT base quantity', String(s.quantities.RUT)], ['Allowed levels', s.supportedLevels.join(', ')],
     ['Order pricing', pricing.kind === 'MARKET' ? 'Market order — no guaranteed minimum credit' : pricing.kind === 'UNSET' ? 'Not configured' : `Credit ladder: start ${pricing.start}, reduce by ${pricing.decrement} every ${pricing.intervalSeconds} seconds; minimum SPX ${pricing.floors.SPX}, RUT ${pricing.floors.RUT}`],
-    ['Timing (minutes relative to market close)', s.timing ? `Window opens ${s.timing.openMinutesAfterClose}; enter ${s.timing.entryMinutesAfterClose}; cancel ${s.timing.cancelMinutesAfterClose}. Negative values mean before close.` : 'Not configured'],
-    ['Maximum quote age', s.risk ? `${s.risk.maxQuoteAgeSeconds} seconds` : 'Not configured'],
-    ['Maximum contracts', s.risk ? String(s.risk.maxContracts) : 'Not configured'], ['Maximum defined loss', s.risk ? String(s.risk.maxDefinedLoss) : 'Not configured'],
-    ['Maximum fees', s.risk ? String(s.risk.maxFees) : 'Not configured'], ['Buying-power reserve', s.risk ? String(s.risk.buyingPowerReserve) : 'Not configured']];
+    ['Timing (minutes relative to market close)', s.timing ? `Window opens ${s.timing.openMinutesAfterClose}; enter ${s.timing.entryMinutesAfterClose}; cancel ${s.timing.cancelMinutesAfterClose}. Negative values mean before close.` : 'Not configured']];
 }
 function reviewMarkup(review: Review) {
   const current = settingRows(review.current);

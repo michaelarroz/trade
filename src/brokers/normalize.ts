@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { requireThat, type BrokerOrder, type OrderArgs, type OrderStatus } from '../model.js';
+import { rejectionReason } from './rejections.js';
 
 export const object = z.record(z.string(), z.unknown());
 export const decimal = z.union([z.number(), z.string().regex(/^-?\d+(?:\.\d+)?$/)]).transform(Number).refine(Number.isFinite);
@@ -57,9 +58,10 @@ export function normalizeOrder(raw: unknown, args: OrderArgs, broker: 'tradier' 
   const filled = Math.min(...fills);
   if (status === 'FILLED' && filled !== args.quantity) status = 'UNKNOWN';
   if (status === 'WORKING' && filled > 0) status = 'PARTIALLY_FILLED';
-  const fillPrice = filled > 0 && prices.every(p => p !== null) ? prices.reduce<number>((s, p, n) =>
+  const fillPrice = filled > 0 && new Set(fills).size === 1 && prices.every(p => p !== null) ? prices.reduce<number>((s, p, n) =>
     s + p! * (args.legs[n]!.side === 'Sell to Open' ? 1 : -1), 0) : null;
   return { id, correlation: args.correlation, status, quantity: args.quantity, filled, fillPrice,
     credit: tasty ? decimal.parse(r.price) : null,
+    ...(rawStatus === 'rejected' ? { rejectionReason: rejectionReason(broker, [tasty ? r['reject-reason'] : r.reason_description, r.errors]) } : {}),
     ...(r['replaces-order-id'] ? { parentId: brokerId.parse(r['replaces-order-id']) } : {}) };
 }

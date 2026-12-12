@@ -12,7 +12,7 @@ This is independent open-source software, not financial advice. You choose and a
 | “Show recorded working orders and fills.” | Reads the bot ledger, with simulation labels and unknown prices preserved. Confirm real positions directly with your broker. |
 | “Pause new entries.” | Pauses new entries. Working-order recovery and deadline cancellation continue; filled positions stay open. |
 | “Disable live trading.” | Revokes activation and pauses. This does not liquidate positions or cancel all working orders. |
-| “Prepare these quantities, timing or risk limits for my review.” | Creates an expiring private review link; nothing changes until you review and approve. |
+| “Prepare these quantities, timing or pricing for my review.” | Creates an expiring private review link; nothing changes until you review and approve. |
 | “Prepare to resume / activate.” | Requires your review. Live activation still requires current preflight, baseline and signed webhook checks. |
 | “Prepare cancellation of this bot-owned intent.” | Requires your review. A queued cancellation is not a confirmed cancellation or a position close. |
 | “Disconnect this agent.” | Revokes this connection only. It does not pause trading. |
@@ -29,7 +29,7 @@ To test ChatGPT or another client without any trading credentials, create a sepa
 
 Prepare the deployment plan and obtain the owner's hosting approval as usual. For this empty test installation only, `npm run cli -- upload-secrets --agent-test --confirm` uploads the generated control token and, once configured, the three agent settings. It rejects a live/nonempty configuration or any locally stored broker/provider/webhook credentials. Before agent settings exist, it can upload only the control token so the initial endpoint can be checked. It does not erase remote secrets or turn an existing trading runtime into a test runtime; use only the reviewed, new Worker. The normal member upload command continues to require the chosen trading connections.
 
-After HTTPS is established, obtain the client's exact callback, run `agent-setup`, privately save the owner key and upload again after approval. Verify OAuth and status/pause/proposal behavior while paused. Do not activate trading or connect a broker as part of this test. A successful test connection does not replace the normal member account, webhook, risk and activation process.
+After HTTPS is established, obtain the client's exact callback, run `agent-setup`, privately save the owner key and upload again after approval. Verify OAuth and status/pause/proposal behavior while paused. Do not activate trading or connect a broker as part of this test. A successful test connection does not replace the normal member account, webhook, settings and activation process.
 
 After the phone check, explain exactly what passed and resume any remaining setup conversation using “One installation, guided through activation” in docs/live-setup.md: broker credentials and explicit account selection, then the strategy API and signed webhook. Do not ask for secrets through MCP/chat. If this was an isolated development test, its hosting approval does not authorize adding broker credentials; review the intended installation and proposed hosting changes before proceeding. Preserve the existing connection and ledger rather than silently resetting or recreating them.
 
@@ -86,6 +86,8 @@ All URLs below belong to the member’s runtime:
 Tokens are sent only in Authorization headers or OAuth form bodies, never URL query parameters. Standard OAuth authorization-code redirects necessarily include a short-lived, PKCE-bound code; do not log callback URLs. OAuth grants, review sessions and pending approvals are hashed-key records in the member’s database, expire, and are excluded from backups/restores. A restore requires reconnecting each agent. No connector record can be used as an execution-ledger guard or bypass the existing activation gates.
 
 ## Acceptance and recovery
+
+For fill, rejection and buying-power notices, follow [notifications](notifications.md). Reading status from a phone is not proof of automatic notification delivery. This runtime exposes persistent notices on request; scheduled agent checks need separate setup and testing, and outbound MCP Events are not implemented in this release.
 
 Before ending setup, verify phone status reads, account masking, expired/revoked access denial, review opening, non-mutating proposals and a paused-state pause request. Confirm that the public publisher still has no MCP or write endpoints. Do not send real broker orders as a connection test.
 

@@ -39,7 +39,7 @@ Or select `tastytrade sandbox YOUR_ACCOUNT_ID`. Account IDs are not API tokens, 
 
 Edit `.local/config.json` using [config.example.json](../config.example.json) and [the versioned schema](../config.schema.json). Only `overnight-condor-v1` is supported. All of its policy fields are nested in `strategySettings`. For Tradier, select `{"kind":"MARKET"}`. For tastytrade, review the proposed ladder in [the strategy guide](overnight-options.md). Do not apply these execution choices to future strategies automatically.
 
-The default price policy is `UNSET`; base quantities are zero, timing and risk are null. The sample simulation settings are examples only. Your live timing, quote age, loss/fee/quantity limits and cancellation deadline remain explicit approval decisions.
+The default price policy is `UNSET`; base quantities are zero and timing is null. The sample simulation settings are examples only. Your quantities, pricing, live timing and cancellation deadline remain explicit approval decisions.
 
 ```sh
 npm run cli -- preview .local/config.json

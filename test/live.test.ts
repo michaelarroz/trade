@@ -33,8 +33,8 @@ test('live activation requires exact member confirmation, complete checks, and a
   await assert.rejects(h.engine.activateLive(proposal.proposalId, 'ENABLE LIVE TRADING'), /EXPIRED_OR_CHANGED/);
   assert.equal((await h.engine.config()).liveEnabled, false); h.store.close();
 });
-test('live activation rejects stale quotes and expires unused approvals', async () => {
-  const h = await liveHarness(); h.setQuoteOffset(60000);
+test('live activation rejects future-dated quotes and expires unused approvals', async () => {
+  const h = await liveHarness(); h.setQuoteOffset(-60000);
   await assert.rejects(h.engine.prepareLive(), /QUOTES_UNVERIFIED/);
   assert.equal(realWrites(h).length, 0); h.setQuoteOffset(0); h.advance();
   const p = await h.engine.prepareLive(); h.advance(600001);
@@ -56,6 +56,10 @@ test('Tradier live path submits exactly one market Day condor, verifies fills, a
   assert.equal(filled.state, 'FILLED'); assert.equal(filled.orders[0]!.filled, 8);
   assert.ok(Math.abs(filled.orders[0]!.fillPrice! - 1.8) < 1e-8); assert.equal(realWrites(h).length, 1);
   assert.ok((await restarted.snapshot()).tasks.some(t => t.kind === 'position'));
+  const notices = (await restarted.snapshot()).notices.items;
+  assert.equal(notices.length, 1); assert.equal(notices[0]!.simulated, false); // Mocked live transport, no actual broker calls.
+  assert.equal(notices[0]!.account, '***1234'); assert.equal(notices[0]!.details.filledContracts, 8);
+  assert.ok(Math.abs(Number(notices[0]!.details.averageNetFillPrice) - 1.8) < 1e-8);
   h.store.close();
 });
 test('lost live POST response stays unknown until correlation appears and never retries the submission', async () => {
@@ -90,6 +94,10 @@ test('partial live fill stops tasty repricing; pause preserves deadline cancella
   });
   h.advance(); await h.engine.runDue(30); i = (await h.engine.snapshot()).intents[0]!;
   assert.equal(i.state, 'PARTIALLY_FILLED'); assert.equal(i.orders[0]!.filled, 3);
+  const notice = (await h.engine.snapshot()).notices.items[0]!;
+  assert.equal(notice.details.submittedLimit, 1.95);
+  assert.ok(Math.abs(Number(notice.details.averageNetFillPrice) - 1.8) < 1e-8);
+  assert.equal(notice.details.fillStatus, 'PARTIAL');
   assert.equal(realWrites(h).filter(c => c.method === 'PUT').length, 0);
   await h.engine.pause(true); h.advance(13 * 60000); await h.engine.runDue(30);
   h.advance(); await h.engine.runDue(30);
@@ -113,6 +121,9 @@ test('missing execution prices remain unknown; a broker acknowledgement is not a
   raw.status = 'filled'; const unknown = normalizeOrder(raw, i.order, 'tradier'); assert.equal(unknown.status, 'UNKNOWN'); assert.equal(unknown.fillPrice, null);
   (raw.leg as Record<string, unknown>[]).forEach(l => { l.exec_quantity = 8; delete l.avg_fill_price; });
   const missingPrice = normalizeOrder(raw, i.order, 'tradier'); assert.equal(missingPrice.filled, 8); assert.equal(missingPrice.fillPrice, null);
+  (raw.leg as Record<string, unknown>[]).forEach((l, n) => { l.exec_quantity = n === 0 ? 3 : 4; l.avg_fill_price = 1; });
+  const uneven = normalizeOrder(raw, i.order, 'tradier');
+  assert.equal(uneven.status, 'UNKNOWN'); assert.equal(uneven.filled, 3); assert.equal(uneven.fillPrice, null);
   h.store.close();
 });
 test('real calendar normalization honors DST and explicit holiday/early-close sessions', () => {
@@ -202,4 +213,24 @@ test('a rejected replacement cannot release the reserve while its original order
   await h.engine.cancelOwned(first.id); await h.engine.runDue(30);
   assert.equal(original.status, 'Cancelled');
   h.store.close();
+});
+
+test('official calendar disagreement after activation blocks dispatch without discarding the ledger', async () => {
+  const h = await liveHarness();
+  try {
+    await h.activate();
+    await h.store.atomic(async tx => {
+      const cached = await tx.get<{ at: number; schedule: { holidays: string[] } }>('cboeCalendar');
+      assert.ok(cached); cached.schedule.holidays.push('2026-12-01');
+      await tx.put('cboeCalendar', cached);
+    });
+    await h.engine.receive({ id: 'calendar-conflict', type: 'trade_alert.updated', webhookId: 'fixture-webhook',
+      symbol: 'SPX', eventId: 'calendar-fixture-event', occurredAt: new Date(h.now()).toISOString(), apiPath: '/api/bot/alerts' }, 'calendar-fixture-hash');
+    h.advance(30000); await h.engine.runDue();
+    const state = await h.engine.snapshot();
+    assert.equal(state.intents.length, 0);
+    assert.equal((state.diagnostic as { code: string } | null)?.code, 'BROKER_CALENDAR_CONFLICT');
+    assert.equal(h.calls.filter(c => c.method === 'POST' && c.path.endsWith('/orders') && c.body?.preview !== 'true').length, 0);
+    assert.ok(state.baseline);
+  } finally { h.store.close(); }
 });

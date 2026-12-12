@@ -19,8 +19,7 @@ export function snapshot(now = start): Snapshot {
 }
 export function simulationConfig(): Config {
   return { ...structuredClone(defaultConfig), paused: false, accountId: 'SIMULATION', strategySettings: { ...defaultConfig.strategySettings, quantities: { SPX: 8, RUT: 8 },
-    pricing: { kind: 'MARKET' }, timing: { openMinutesAfterClose: 0, entryMinutesAfterClose: 20, cancelMinutesAfterClose: 25 },
-    risk: { maxQuoteAgeSeconds: 15, maxContracts: 20, maxDefinedLoss: 10000, maxFees: 100, buyingPowerReserve: 1000 } } };
+    pricing: { kind: 'MARKET' }, timing: { openMinutesAfterClose: 0, entryMinutesAfterClose: 20, cancelMinutesAfterClose: 25 } } };
 }
 export async function signed(body: unknown, now = start, secret = 'whsec_simulation_fixture_only') {
   const raw = JSON.stringify(body), timestamp = String(Math.floor(now / 1000));

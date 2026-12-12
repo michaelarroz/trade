@@ -201,54 +201,14 @@
           ]
         },
         "risk": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "maxQuoteAgeSeconds": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 300
-                },
-                "maxContracts": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 10000
-                },
-                "maxDefinedLoss": {
-                  "type": "number",
-                  "exclusiveMinimum": 0
-                },
-                "maxFees": {
-                  "type": "number",
-                  "minimum": 0
-                },
-                "buyingPowerReserve": {
-                  "type": "number",
-                  "minimum": 0
-                }
-              },
-              "required": [
-                "maxQuoteAgeSeconds",
-                "maxContracts",
-                "maxDefinedLoss",
-                "maxFees",
-                "buyingPowerReserve"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": "null"
         }
       },
       "required": [
         "quantities",
         "supportedLevels",
         "pricing",
-        "timing",
-        "risk"
+        "timing"
       ],
       "additionalProperties": false
     }

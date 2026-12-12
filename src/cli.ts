@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { mkdir, readFile, writeFile, chmod, stat } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, chmod, stat, unlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
@@ -14,6 +14,8 @@ import { TradierConnection, TastytradeConnection } from './brokers/connections.j
 import { strategyRegistry } from './strategies/registry.js';
 import { validateAgentSettings } from './agent/http.js';
 import { startProviderImport } from './runtime/provider-import.js';
+import { startBrokerImport } from './runtime/broker-import.js';
+import { startConnectionSetup } from './runtime/connection-setup.js';
 
 const dir = resolve('.local');
 const secretNames = ['CONTROL_TOKEN', 'TRADE_ALERT_API_KEY', 'TRADE_ALERT_API_ORIGIN', 'WEBHOOK_SIGNING_SECRET', 'WEBHOOK_ID',
@@ -118,7 +120,7 @@ async function main() {
   const [cmd = 'help', ...args] = process.argv.slice(2).filter(v => v !== '--json');
   if (cmd === 'help') {
     out({ name: 'Open Source Tradebot', mode: 'SIMULATION', commands: [
-      'setup', 'secret NAME', 'provider-import', 'serve', 'select-mode live|simulation', 'deployment-plan WORKER_NAME', 'upload-secrets --confirm', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'select-strategy overnight-condor-v1',
+      'setup', 'secret NAME', 'connection-setup tradier|tastytrade', 'connection-setup-next broker|provider', 'provider-import', 'broker-import tradier|tastytrade', 'serve', 'select-mode live|simulation', 'deployment-plan WORKER_NAME', 'upload-secrets --confirm', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'calendar-check', 'select-strategy overnight-condor-v1',
       'select-broker tradier|tastytrade sandbox|production ACCOUNT_ID', 'connections',
       'preview CONFIG.json', 'configure CONFIG.json', 'quantities SPX RUT REVISION', 'pause', 'resume',
       'prepare-live', 'activate-live PROPOSAL_ID --confirm-live', 'deactivate-live', 'baseline', 'recover', 'status', 'latest-alerts', 'working-orders', 'fills', 'diagnostics', 'export',
@@ -202,26 +204,66 @@ async function main() {
     if (name === 'TRADE_ALERT_API_ORIGIN') providerOrigin(value);
     await saveSecrets({ ...secret, [name]: value }); out({ stored: name, value: '[REDACTED]' }); return;
   }
-  if (cmd === 'provider-import') {
-    requireThat(args.length === 0 && secret.CONTROL_TOKEN, 'RUN_SETUP_FIRST');
+  if (cmd === 'connection-setup-next') {
+    requireThat(args.length === 1, 'SETUP_STEP_REQUIRED');
+    const step = z.enum(['broker', 'provider']).parse(args[0]);
+    const path = resolve(dir, 'connection-setup-session.json');
+    requireThat(((await stat(path)).mode & 0o077) === 0, 'SECRET_FILE_PERMISSIONS');
+    const session = z.object({ url: z.string(), advanceToken: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(await readJson(path));
+    const url = new URL(session.url);
+    requireThat(url.protocol === 'http:' && url.hostname === '127.0.0.1' && !!url.port &&
+      url.pathname === '/' && !url.search && !url.hash && !url.username && !url.password, 'INVALID_SETUP_ORIGIN');
+    const response = await fetch(new URL('/advance', url), { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+      headers: { Authorization: `Bearer ${session.advanceToken}`, 'X-Setup-Step': step } });
+    requireThat(response.ok, 'SETUP_STEP_NOT_READY');
+    out(z.object({ advanced: z.literal(true), state: z.enum(['next-ready', 'complete']) }).parse(JSON.parse(await readBounded(response)))); return;
+  }
+  if (cmd === 'provider-import' || cmd === 'broker-import' || cmd === 'connection-setup') {
+    const combined = cmd === 'connection-setup';
+    const broker = cmd !== 'provider-import' ? z.enum(['tradier', 'tastytrade']).parse(args[0]) : undefined;
+    requireThat(args.length === (broker ? 1 : 0) && secret.CONTROL_TOKEN, 'RUN_SETUP_FIRST');
     const checkDraft = async () => {
       const config = configSchema.parse(await readJson(resolve(dir, 'config.json')));
       requireThat(config.paused && !config.liveEnabled, 'PAUSED_SETUP_REQUIRED');
     };
     await checkDraft();
-    const importer = await startProviderImport({ save: async ({ origin, key }) => {
+    const saveBroker = async (credentials: Record<string, string>) => {
+      await checkDraft();
+      const current = await secrets();
+      requireThat(Object.entries(credentials).every(([name, value]) => !current[name] || current[name] === value),
+        'EXISTING_BROKER_CREDENTIAL_REQUIRES_PRIVATE_REVIEW');
+      await saveSecrets({ ...current, ...credentials });
+    };
+    const saveProvider = async ({ origin, key }: { origin: string; key: string }) => {
       await checkDraft();
       const current = await secrets();
       requireThat((!current.TRADE_ALERT_API_ORIGIN || current.TRADE_ALERT_API_ORIGIN === origin) &&
         (!current.TRADE_ALERT_API_KEY || current.TRADE_ALERT_API_KEY === key), 'EXISTING_PROVIDER_REQUIRES_PRIVATE_REVIEW');
       await saveSecrets({ ...current, TRADE_ALERT_API_ORIGIN: origin, TRADE_ALERT_API_KEY: key });
-    } });
+    };
+    const advanceToken = randomBytes(32).toString('hex');
+    const savedSteps: string[] = [];
+    const importer = combined ? await startConnectionSetup({ broker: broker!, advanceToken, saveBroker, saveProvider,
+      onStepSaved: async step => { savedSteps.push(step); out({ setupStep: step, savedPrivately: true, awaitingAgent: true,
+        next: 'Verify this step and obtain any required member decisions. Tell the member to wait; run connection-setup-next for this step only when ready.' }); },
+    }) : broker ? await startBrokerImport({ broker, save: saveBroker }) : await startProviderImport({ save: saveProvider });
+    const sessionPath = resolve(dir, 'connection-setup-session.json');
+    if (combined) {
+      try { await writeFile(sessionPath, JSON.stringify({ url: importer.url, advanceToken }), { mode: 0o600, flag: 'wx' }); }
+      catch { importer.close(); throw new Error('PRIVATE_SETUP_SESSION_ALREADY_EXISTS'); }
+    }
     out({ privateSetupUrl: importer.url, expiresInSeconds: 600,
-      next: 'Open on this computer. The member pastes the complete private connection block and clicks Save connection. Do not inspect the filled form or collect its contents in chat.' });
+      next: combined
+        ? 'Open this one local window. The member saves broker credentials, waits for the agent, then enters the alert feed when the agent opens that step. Never inspect populated forms.'
+        : broker
+        ? 'Open on this computer. The member enters their broker credentials privately and clicks Save connection. Do not inspect the filled form or collect its contents in chat.'
+        : 'Open on this computer. The member pastes the complete private connection block and clicks Save connection. Do not inspect the filled form or collect its contents in chat.' });
     const stop = () => importer.close(); process.once('SIGINT', stop); process.once('SIGTERM', stop);
     const result = await importer.completed;
     process.removeListener('SIGINT', stop); process.removeListener('SIGTERM', stop);
-    out({ providerImport: result, credentialsDisplayed: false, uploaded: false, liveEnabled: false }); return;
+    if (combined) await unlink(sessionPath);
+    out({ ...(combined ? { connectionSetup: result, savedSteps } : broker ? { brokerImport: result, broker } : { providerImport: result }),
+      credentialsDisplayed: false, uploaded: false, liveEnabled: false }); return;
   }
   if (cmd === 'serve') {
     requireThat(secret.CONTROL_TOKEN && secret.CONTROL_TOKEN.length >= 32, 'RUN_SETUP_FIRST');

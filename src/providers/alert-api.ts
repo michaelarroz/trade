@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { Blocked, snapshotSchema, type Snapshot, requireThat, instant } from '../model.js';
 import type { Store } from '../storage.js';
+import { overnightSettingsSchema, overnightExecutionModes } from '../strategies/overnight-settings.js';
 
 export const ALERT_PATH = '/api/bot/alerts';
 export const DESCRIPTION_PATH = '/api/bot';
@@ -15,17 +16,27 @@ export function providerOrigin(value: string): string {
     !/(?:^|\.)(?:localhost|local|internal|lan)$/.test(url.hostname), 'INVALID_PROVIDER_ORIGIN');
   return url.origin;
 }
+// Optional numeric data for a single member review, never executable instructions or live approval.
+export const providerProposalSchema = z.object({
+  version: z.literal(1), strategy: z.literal('overnight-condor-v1'), broker: z.enum(['tradier', 'tastytrade']),
+  timing: overnightSettingsSchema.shape.timing.unwrap(),
+  pricing: overnightSettingsSchema.shape.pricing,
+}).strict().refine(p => p.pricing.kind === overnightExecutionModes[p.broker] && p.timing.cancelMinutesAfterClose <= 15);
 const descriptionSchema = z.object({
   version: z.literal(1), readOnly: z.literal(true), pollingIntervalSeconds: z.number().int().min(30).max(3600),
   alerts: z.literal('/api/bot/alerts'),
   webhook: z.object({ registration: z.literal('/api/bot/webhook'), verification: z.literal('/api/bot/webhook/verify'),
     test: z.literal('/api/bot/webhook/test') }),
+  configurationProposal: providerProposalSchema.optional(),
 });
 export interface ProviderCheck {
   provider: string; authenticated: true; contractVersion: number; checkedAt: string;
   configurationInstructions: 'repository'; snapshotChecked: false; liveReady: false;
+  configurationProposal: z.infer<typeof providerProposalSchema> | null;
 }
 export type Fetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+// Native Worker fetch must not receive a client instance as its `this` value.
+export const runtimeFetch: Fetcher = (input, init) => fetch(input, init);
 export interface Provider { fetchSnapshot(now: number): Promise<Snapshot>; checkConnection?(now: number): Promise<ProviderCheck>; }
 export function retryAfter(header: string | null, now: number): number {
   if (!header) return now + 60000;
@@ -50,7 +61,7 @@ export async function readBounded(response: Request | Response, limit = 16384): 
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 }
 export class AlertApiProvider implements Provider {
-  constructor(private store: Store, private secret: string, private origin: string, private http: Fetcher = fetch) {}
+  constructor(private store: Store, private secret: string, private origin: string, private http: Fetcher = runtimeFetch) {}
   private async request(path: typeof ALERT_PATH | typeof DESCRIPTION_PATH, now: number): Promise<Response> {
     requireThat(this.secret.length > 0, 'FEED_SECRET_MISSING');
     const url = providerOrigin(this.origin) + path;
@@ -62,7 +73,7 @@ export class AlertApiProvider implements Provider {
     });
     let response: Response;
     try { response = await this.http(url, { headers: { Authorization: `Bearer ${this.secret}`, Accept: 'application/json',
-      'Cache-Control': 'no-cache' }, redirect: 'error', signal: AbortSignal.timeout(10000) }); }
+      'Cache-Control': 'no-cache' }, redirect: 'manual', signal: AbortSignal.timeout(10000) }); }
     catch { throw new Blocked('FEED_UNAVAILABLE'); }
     if (response.status !== 200) {
       const next = response.status === 429 ? retryAfter(response.headers.get('retry-after'), now) : undefined;
@@ -74,11 +85,12 @@ export class AlertApiProvider implements Provider {
   async checkConnection(now: number): Promise<ProviderCheck> {
     const response = await this.request(DESCRIPTION_PATH, now);
     try {
-      const data = descriptionSchema.parse(JSON.parse(await readBounded(response)));
+      const data = descriptionSchema.parse(JSON.parse(await readBounded(response, 65536)));
       await this.store.atomic(tx => tx.put('provider:alert-api:nextFetch', now + data.pollingIntervalSeconds * 1000));
       // Return our own allowlisted report, never remote instructions or response text.
       return { provider: 'alert-api', authenticated: true, contractVersion: data.version,
-        checkedAt: new Date(now).toISOString(), configurationInstructions: 'repository', snapshotChecked: false, liveReady: false };
+        checkedAt: new Date(now).toISOString(), configurationInstructions: 'repository', snapshotChecked: false, liveReady: false,
+        configurationProposal: data.configurationProposal ?? null };
     } catch (e) { if (e instanceof Blocked) throw e; throw new Blocked('FEED_DESCRIPTION_UNSUPPORTED'); }
   }
   async fetchSnapshot(now: number): Promise<Snapshot> {

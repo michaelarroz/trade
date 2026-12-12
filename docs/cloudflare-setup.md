@@ -34,7 +34,7 @@ Cloudflare's [Workers pricing](https://developers.cloudflare.com/workers/platfor
 
 ## Agent walkthrough
 
-Ask one question at a time. Complete technical work between questions. Do not choose the member's broker account, strategy quantities, risk or activation. The agent executes technical steps; the member completes authentication, private credential entry and actual decisions. Reuse existing explicit approvals rather than asking again.
+Ask one question at a time. Complete technical work between questions. Do not choose the member's broker account, strategy quantities, pricing, timing or activation. The agent executes technical steps; the member completes authentication, private credential entry and actual decisions. Reuse existing explicit approvals rather than asking again.
 
 Use one permanent, live-capable member installation, initially paused. Local practice tests and deployment checks are stages of this same setup, not a separate test deployment the member must later replace. Reserve the isolated `--agent-test` workflow for an explicitly requested diagnostic/development test. Follow the continuation sequence in docs/live-setup.md after every successful check: broker/account, strategy API and signed webhook, remaining settings/hosting/phone checks, then separate live approval. Skip completed steps; webhook delivery verification must wait for the approved HTTPS receiver.
 
@@ -61,7 +61,7 @@ Use an in-process HTTPS request with the credential loaded privately from the ve
 
 ## After setup
 
-Your alert receiver continues running without an open chat or browser. A signed notification schedules work immediately, but entry windows, feed rate limits, expiry and risk checks still apply. Persistent alarms handle follow-up checks and cancellations; they are not guaranteed real-time execution. An event-driven receiver removes a daily alert polling window, not the need for timers while orders are pending.
+Your alert receiver continues running without an open chat or browser. A signed notification schedules work immediately, but entry windows, feed rate limits, expiry and broker validation still apply. Persistent alarms handle follow-up checks and cancellations; they are not guaranteed real-time execution. An event-driven receiver removes a daily alert polling window, not the need for timers while orders are pending.
 
 The current live runtime is controlled with the authenticated CLI/API. The separate mobile interface is a simulation model only. Review orders and fills in your broker account, inspect errors and paused states, and keep backups. Pausing new entries does not close filled positions. Follow docs/operations.md before upgrades or removal; preserve storage, receipts and source/expiration guards.
 

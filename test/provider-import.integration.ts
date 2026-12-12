@@ -86,6 +86,19 @@ test('private import expiry prevents saving', async () => {
   assert.equal(await server.completed, 'expired'); assert.equal(saves, 0); server.close();
 });
 
+test('separate private windows do not overwrite each other’s browser cookies', async () => {
+  const first = await startProviderImport({ save: async () => undefined });
+  const second = await startProviderImport({ save: async () => undefined });
+  try {
+    const a = await form(first.url), b = await form(second.url);
+    assert.notEqual(a.cookie.split('=')[0], b.cookie.split('=')[0]);
+    const cookie = a.cookie + '; ' + b.cookie;
+    assert.equal((await post(first.url, { ...a, cookie })).status, 200);
+    assert.equal((await post(second.url, { ...b, cookie })).status, 200);
+    assert.equal(await first.completed, 'saved'); assert.equal(await second.completed, 'saved');
+  } finally { first.close(); second.close(); }
+});
+
 test('CLI private import persists credentials without changing settings or exposing them in output', { timeout: 10000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'tradebot-private-import-'));
   const cli = resolve('dist/cli.mjs');

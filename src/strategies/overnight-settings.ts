@@ -19,10 +19,9 @@ export const overnightSettingsSchema = z.object({
     cancelMinutesAfterClose: z.number().int().min(-120).max(180),
   }).strict().refine(t => t.openMinutesAfterClose < t.entryMinutesAfterClose &&
     t.entryMinutesAfterClose <= t.cancelMinutesAfterClose).nullable(),
-  risk: z.object({ maxQuoteAgeSeconds: z.number().int().min(1).max(300),
-    maxContracts: quantity, maxDefinedLoss: z.number().positive(),
-    maxFees: z.number().nonnegative(), buyingPowerReserve: z.number().nonnegative(),
-  }).strict().nullable(),
+  // Preserve legacy unconfigured drafts without silently dropping previously approved limits.
+  // Non-null legacy settings require a reviewed migration; do not strip them during parsing.
+  risk: z.null().optional(),
 }).strict();
 
 export const overnightExecutionModes = { tradier: 'MARKET', tastytrade: 'LADDER' } as const;

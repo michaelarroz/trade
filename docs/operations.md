@@ -36,7 +36,7 @@ Dead signal work retains a reason. New authenticated notifications can cause a n
 | `ENTRY_DEADLINE` | Entry window ended. No catch-up order. |
 | `TRADE_ALREADY_CONSUMED` | Baseline or saved source/expiration guard forbids another allocation. |
 | `CONFIG_REVISION_CONFLICT` | Re-read status, compare settings, update draft revision and review before retry. |
-| `COMBINED_BUYING_POWER` / `COMBINED_RISK_LIMIT` | Full pair cannot fit approved limits. Do not resize automatically. |
+| `COMBINED_BUYING_POWER` | The combined plan and existing reservations exceed broker-reported buying power. Do not resize automatically. |
 | `QUOTES_UNVERIFIED` / `EXACT_PM_CONTRACT_UNAVAILABLE` | Resolve actual instrument/quote entitlement; never invent a quote or substitute a contract. |
 | `SUBMISSION_OUTCOME_UNCERTAIN` / `ORDER_NOT_YET_VISIBLE_REVIEW_REQUIRED` | Preserve state and reconcile; no blind mutation retry. |
 | `EXISTING_CALLBACK_REPLACEMENT_REQUIRES_APPROVAL` | Show the current callback; only the member can authorize replacement. |
@@ -73,3 +73,7 @@ For a disaster restore, first stop the old installation so two receivers cannot 
 A configured agent connection can inspect state and recorded fills, pause/deactivate, disconnect itself, or propose settings, resume, activation and known-order cancellation for private owner review. Follow [mobile agents](mobile-agents.md). The optional MCP and HTTP tools use separate OAuth grants; do not give a remote agent the CLI administrator token or the private owner key. Financial approval stays with the member in their own installation's review page. No tool can place an arbitrary order, select an account, expose credentials or execute shell commands.
 
 An approval is bound to the configuration revision and can be claimed once. A failed, disconnected or uncertain approval must be investigated through status; do not blindly retry it. Settings changes pause and revoke activation. Cancellation remains queued until reconciled at the broker. OAuth records and review capabilities are excluded from backup and restore, so reconnect agents after restore. Existing trading guards and frozen intent records remain unchanged. Technical upgrades, credential changes and recovery still use the setup workflow, not the limited phone connection.
+
+### Previously configured numeric limits
+
+This version removes the additional contract, modeled-loss, fee, cash-reserve and quote-age controls from Overnight Options. New settings omit `risk`; an old `risk: null` draft remains readable and unchanged. A configuration or saved intent with non-null legacy `risk` is rejected for review, rather than silently discarding previously approved limits. Keep that installation on its prior runtime with its complete ledger until a separately reviewed migration is available. Do not delete history or strip limits from saved intents to bypass this boundary.

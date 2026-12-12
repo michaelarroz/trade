@@ -22,7 +22,6 @@
     "pricing": {
       "kind": "UNSET"
     },
-    "timing": null,
-    "risk": null
+    "timing": null
   }
 }

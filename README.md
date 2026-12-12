@@ -22,6 +22,8 @@ The agent can create the folder when it has file and terminal access. Creating o
 
 Setup should proceed one question at a time. After installation and practice checks, the agent should continue to the next member decision, such as selecting Tradier or tastytrade. Adding a sidebar project is optional when folder access already works. Passing practice checks does not mean live trading is configured or active; you still supply your own credentials, review settings and hosting, and explicitly approve activation.
 
+Initial broker and alert-feed credentials can be entered in [one private local setup window](docs/private-setup.md). The member saves each step and waits while the setup agent checks it, then continues in the same tab. Credentials are never pasted into chat.
+
 For a technical walkthrough, use [live setup](docs/live-setup.md). The agent handles installation and commands; you supply your own credentials privately and approve your settings, hosting, and live activation.
 
 ## Publish the agent instructions site
@@ -61,7 +63,7 @@ The tests and demo use synthetic evidence and mocked HTTP, including tests of th
 
 - Strategy registry with **Overnight Options as the only implemented strategy**. Its settings, allocation, timing and execution policy are separate from the framework. Future strategies require their own tested adapters.
 - User-configured provider origin and individual alert API key, authenticated API checks, signed durable webhook receipt, baseline protection and notification-driven fetching.
-- Tradier production market submission and cancellation; tastytrade production submission, native PUT replacement and cancellation. Explicit account validation, broker-listed instruments, fresh quotes, broker calendar and order previews.
+- Tradier production market submission and cancellation; tastytrade production submission, native PUT replacement and cancellation. Explicit account validation, broker-listed instruments, real-time quote evidence, broker calendar and order previews.
 - Durable allocation, source/expiration guards, immutable dispatch records, replacement lineage, actual fill normalization, unknown-outcome recovery and deadline cancellation.
 - Member-controlled activation tied to a reviewed configuration. Pause preserves reconciliation/cancellation. Configuration or credential changes revoke activation.
 - SQLite locally and SQLite-backed Cloudflare Durable Objects. Hosting preparation, private secret upload, encrypted full-state backup and empty-installation restore.
@@ -76,13 +78,14 @@ The tests and demo use synthetic evidence and mocked HTTP, including tests of th
 | [Live setup](docs/live-setup.md) | Member-controlled path from installation to live activation |
 | [Member agent prompt](docs/member-agent-prompt.txt) | Copy/paste instructions for a nontechnical member |
 | [Basic setup](docs/setup.md) | Local service, secrets, configuration and commands |
-| [Overnight Options](docs/overnight-options.md) | Allocation, timing, pricing and risk rules |
+| [Overnight Options](docs/overnight-options.md) | Allocation, timing, pricing and execution rules |
 | [Provider contract](docs/provider-contract.md) | Authorized API and signed webhook protocol |
 | [Brokers](docs/brokers.md) | Broker authentication, execution and recovery boundaries |
 | [Deployment](docs/deployment.md) | Personal Worker, secrets and operating limits |
 | [Cloudflare walkthrough](docs/cloudflare-setup.md) | Complete member-owned setup sequence, from download to verification |
 | [Internal model](docs/internal-model.md) | Separate mobile simulation, saved rules and signed synthetic webhooks |
 | [Mobile agents](docs/mobile-agents.md) | Connect a phone agent to the member runtime, private approvals and compatibility checks |
+| [Trade notices](docs/notifications.md) | Recorded fills, buying-power blocks, masked accounts and agent delivery limits |
 | [Operations](docs/operations.md) | Pause, recovery, backups, upgrades and removal |
 | [Architecture](docs/architecture.md) | Modules, persistence and extension boundaries |
 | [Validation](docs/validation.md) | Tests and external validation still required |

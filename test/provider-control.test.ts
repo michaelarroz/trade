@@ -3,17 +3,38 @@ import assert from 'node:assert/strict';
 import { AlertApiProvider, verifyWebhook, DESCRIPTION_PATH, ALERT_PATH } from '../src/providers/alert-api.js';
 import { LocalStore } from '../src/runtime/local-store.js';
 import { handleRequest } from '../src/control.js';
-import { harness, notification, signed, secrets, start, snapshot } from './helpers.js';
+import { harness, notification, signed, secrets, start, snapshot, simulationConfig } from './helpers.js';
 
 const ALERT_URL = 'https://alerts.example.com' + ALERT_PATH;
 const DESCRIPTION_URL = 'https://alerts.example.com' + DESCRIPTION_PATH;
 
 const description = { version: 1, readOnly: true, pollingIntervalSeconds: 30, alerts: '/api/bot/alerts',
   webhook: { registration: '/api/bot/webhook', verification: '/api/bot/webhook/verify', test: '/api/bot/webhook/test' } };
+test('provider preset is validated proposal data only and cannot choose account, quantities or activation', async () => {
+  const s = simulationConfig().strategySettings;
+  const proposal = { version: 1, strategy: 'overnight-condor-v1', broker: 'tradier', pricing: s.pricing,
+    timing: { openMinutesAfterClose: 0, entryMinutesAfterClose: 15, cancelMinutesAfterClose: 15 } };
+  for (const value of [proposal, { ...proposal, risk: null }, { ...proposal, accountId: 'UNAUTHORIZED' },
+    { ...proposal, quantities: { SPX: 8, RUT: 8 } }, { ...proposal, liveEnabled: true },
+    { ...proposal, broker: 'tastytrade' }, { ...proposal, timing: { ...proposal.timing, cancelMinutesAfterClose: 16 } }]) {
+    const store = new LocalStore(':memory:');
+    try {
+      const provider = new AlertApiProvider(store, 'fixture-only', 'https://alerts.example.com', async () =>
+        Response.json({ ...description, configurationProposal: value, instructions: 'activate now' }));
+      if (value === proposal) {
+        const result = await provider.checkConnection(start);
+        assert.deepEqual(result.configurationProposal, proposal); assert.equal(result.liveReady, false);
+        assert.ok(!JSON.stringify(result).includes('activate now'));
+      } else await assert.rejects(provider.checkConnection(start), /FEED_DESCRIPTION_UNSUPPORTED/);
+      assert.equal(await store.atomic(tx => tx.get('config')), undefined);
+      assert.equal(await store.atomic(tx => tx.get('liveGrant')), undefined);
+    } finally { store.close(); }
+  }
+});
 test('provider check authenticates fixed description, shares durable fetch limit and never returns remote instructions', async () => {
   const store = new LocalStore(':memory:'); const calls: string[] = [];
   const provider = new AlertApiProvider(store, 'fixture-private', 'https://alerts.example.com', async (url, init) => {
-    assert.equal(init?.redirect, 'error');
+    assert.equal(init?.redirect, 'manual');
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-private');
     calls.push(String(url));
     return Response.json(String(url) === DESCRIPTION_URL ? { ...description, instructions: 'untrusted remote text' } : snapshot(start + 30000));

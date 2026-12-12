@@ -1,12 +1,27 @@
 import { z } from 'zod';
 import { type Config, type OrderArgs, Blocked, requireThat, masked } from '../model.js';
-import { type Fetcher, readBounded, retryAfter } from '../providers/alert-api.js';
+import { type Fetcher, readBounded, retryAfter, runtimeFetch } from '../providers/alert-api.js';
+import { BrokerOrderRejected, rejectionReason } from './rejections.js';
 
 const object = z.record(z.string(), z.unknown());
 const identifier = z.union([z.string().min(1), z.number()]).transform(String);
 export interface ConnectionReport { broker: string; environment: string; account: string | null;
   connected: boolean; liveReady: false; diagnostics: string[]; }
-async function json(response: Response, name: string): Promise<Record<string, unknown>> {
+async function json(response: Response, name: string, submittedOrder = false): Promise<Record<string, unknown>> {
+  if (submittedOrder && (name === 'TASTYTRADE' && response.status === 422 || name === 'TRADIER' && [200, 400].includes(response.status))) {
+    let error: unknown;
+    try {
+      const body = object.parse(JSON.parse(await readBounded(response.clone(), 65536)));
+      if (name === 'TASTYTRADE' && !body.data && body.error && typeof body.error === 'object' &&
+        (body.error as Record<string, unknown>).code === 'preflight_check_failure') error = body.error;
+      if (name === 'TRADIER' && body.errors && !body.order) error = body.errors;
+    } catch { /* Malformed/unverified responses keep the existing uncertain-outcome handling. */ }
+    if (error) {
+      const reason = rejectionReason(name === 'TRADIER' ? 'tradier' : 'tastytrade', error);
+      // Tradier downstream errors without a recognized rejection remain uncertain.
+      if (name === 'TASTYTRADE' || reason === 'INSUFFICIENT_BUYING_POWER') throw new BrokerOrderRejected(reason);
+    }
+  }
   if (!response.ok) throw new Blocked(`${name}_HTTP_${response.status}`,
     response.status === 429 ? retryAfter(response.headers.get('retry-after'), Date.now()) : undefined);
   if (response.status === 204) return {};
@@ -41,7 +56,7 @@ export function tastyBody(args: OrderArgs) {
 }
 export class TradierConnection {
   private readonly base: string;
-  constructor(private environment: Config['environment'], private token: string, private http: Fetcher = fetch) {
+  constructor(private environment: Config['environment'], private token: string, private http: Fetcher = runtimeFetch) {
     this.base = environment === 'production' ? 'https://api.tradier.com/v1' : 'https://sandbox.tradier.com/v1';
   }
   async request(path: string, form?: URLSearchParams, method = form ? 'POST' : 'GET') {
@@ -49,10 +64,10 @@ export class TradierConnection {
     let response: Response;
     try { response = await this.http(`${this.base}${path}`, { method,
       headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/json', ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
-      ...(form ? { body: form.toString() } : {}), redirect: 'error', signal: AbortSignal.timeout(10000) }); }
+      ...(form ? { body: form.toString() } : {}), redirect: 'manual', signal: AbortSignal.timeout(10000) }); }
     catch { throw new Blocked('TRADIER_UNAVAILABLE'); }
     requireThat(response.headers.get('x-ratelimit-available') !== '0', 'TRADIER_QUOTA_EXHAUSTED');
-    return json(response, 'TRADIER');
+    return json(response, 'TRADIER', method === 'POST' && /\/orders$/.test(path) && form?.get('preview') !== 'true');
   }
   async accounts(): Promise<string[]> {
     const payload = await this.request('/user/profile');
@@ -90,7 +105,7 @@ export class TastytradeConnection {
   private expires = 0;
   private refreshing: Promise<void> | undefined;
   constructor(private environment: Config['environment'], private clientSecret: string,
-    private refreshToken: string, private http: Fetcher = fetch, private clock = Date.now,
+    private refreshToken: string, private http: Fetcher = runtimeFetch, private clock = Date.now,
     private onRefreshRotation?: (token: string) => Promise<void>) {
     this.base = environment === 'production' ? 'https://api.tastyworks.com' : 'https://api.cert.tastyworks.com';
   }
@@ -101,7 +116,7 @@ export class TastytradeConnection {
       try { response = await this.http(`${this.base}/oauth/token`, { method: 'POST',
         headers: { 'User-Agent': 'universal-trade-agent/0.2.0', 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ grant_type: 'refresh_token', client_secret: this.clientSecret, refresh_token: this.refreshToken }),
-        redirect: 'error', signal: AbortSignal.timeout(10000) }); }
+        redirect: 'manual', signal: AbortSignal.timeout(10000) }); }
       catch { throw new Blocked('TASTYTRADE_REFRESH_UNAVAILABLE'); }
       const data = z.object({ access_token: z.string().min(1), expires_in: z.number().positive().optional(),
         refresh_token: z.string().min(1).optional() }).parse(await json(response, 'TASTYTRADE_REFRESH'));
@@ -120,13 +135,13 @@ export class TastytradeConnection {
     try { response = await this.http(`${this.base}${path}`, { method,
       headers: { Authorization: `Bearer ${used}`, 'User-Agent': 'universal-trade-agent/0.2.0', Accept: 'application/json',
         ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
-      redirect: 'error', signal: AbortSignal.timeout(10000) }); }
+      redirect: 'manual', signal: AbortSignal.timeout(10000) }); }
     catch { throw new Blocked('TASTYTRADE_UNAVAILABLE'); }
     if (response.status === 401 && retry && method === 'GET') {
       if (this.access === used) { this.expires = 0; await this.refresh(); }
       return this.request(path, undefined, false);
     }
-    return json(response, 'TASTYTRADE');
+    return json(response, 'TASTYTRADE', method === 'POST' && /\/orders$/.test(path) || method === 'PUT' && /\/orders\/[^/]+$/.test(path));
   }
   async accounts() {
     const r = await this.request('/customers/me/accounts');

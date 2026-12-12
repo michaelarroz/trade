@@ -43,7 +43,7 @@ export const defaultConfig: Config = {
   schemaVersion: 2, revision: 1, mode: 'SIMULATION', liveEnabled: false,
   strategy: 'overnight-condor-v1', paused: true, broker: 'tradier', environment: 'sandbox',
   accountId: null, strategySettings: { quantities: { SPX: 0, RUT: 0 }, supportedLevels: ['Level 1', 'Level 2', 'Level 3', 'Level 4'],
-  pricing: { kind: 'UNSET' }, timing: null, risk: null },
+  pricing: { kind: 'UNSET' }, timing: null },
 };
 export class Blocked extends Error {
   constructor(public readonly code: string, public readonly retryAt?: number) { super(code); }
@@ -62,6 +62,7 @@ export interface OrderArgs {
 export interface BrokerOrder {
   id: string; correlation: string; status: OrderStatus; quantity: number; filled: number;
   fillPrice: number | null; credit: number | null; parentId?: string;
+  rejectionReason?: 'INSUFFICIENT_BUYING_POWER' | 'OTHER';
 }
 export interface Contract {
   symbol: string; index: Index; root: string; expiration: string; settlement: 'PM' | 'AM' | 'UNKNOWN';
@@ -70,5 +71,5 @@ export interface Contract {
 }
 export interface Preflight { contracts: Contract[]; buyingPower: number; permissions: boolean;
   existingExposure: boolean; feesPerCondor: number; }
-export interface Session { date: string; close: string; next: string; }
+export interface Session { entrySessionEndsAt?: string; date: string; close: string; next: string; }
 export interface Calendar { sessions: Session[]; simulationOnly: boolean; }

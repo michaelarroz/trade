@@ -8,7 +8,7 @@ import { handleAgentRequest, isAgentPath, type AgentSecrets } from './agent/http
 
 export const commandSchema = z.discriminatedUnion('command', [
   z.object({ command: z.enum(['status', 'diagnostics', 'latest-alerts', 'working-orders', 'fills', 'export', 'strategies',
-    'backup', 'prepare-live', 'deactivate-live', 'provider-check', 'baseline', 'recover', 'pause', 'resume', 'upgrade', 'uninstall']) }).strict(),
+    'backup', 'prepare-live', 'deactivate-live', 'provider-check', 'calendar-check', 'baseline', 'recover', 'pause', 'resume', 'upgrade', 'uninstall']) }).strict(),
   z.object({ command: z.literal('restore'), archive: z.unknown(), confirm: z.literal('RESTORE INTO EMPTY INSTALLATION') }).strict(),
   z.object({ command: z.literal('activate-live'), proposalId: z.string().uuid(), confirmation: z.literal('ENABLE LIVE TRADING') }).strict(),
   z.object({ command: z.enum(['configure', 'preview']), config: configSchema, expectedRevision: z.number().int().positive() }).strict(),
@@ -30,6 +30,7 @@ export async function control(engine: Coordinator, raw: unknown, controlToken = 
   const command = commandSchema.parse(raw);
   if (command.command === 'backup') return backup(engine.store, controlToken);
   if (command.command === 'restore') return restore(engine.store, controlToken, command.archive);
+  if (command.command === 'calendar-check') return engine.checkCalendar();
   if (command.command === 'provider-check') return engine.checkProvider();
   if (command.command === 'prepare-live') return engine.prepareLive();
   if (command.command === 'activate-live') return redactedConfig(await engine.activateLive(command.proposalId, command.confirmation));
@@ -63,8 +64,12 @@ export async function control(engine: Coordinator, raw: unknown, controlToken = 
       intentId: t.intentId ? idMap.get(t.intentId) : undefined })), deadLetters: s.deadLetters.map(() => ({ requiresReview: true })), readiness: readiness(s.config) };
   if (command.command === 'latest-alerts') return { latest: s.latest, authoritativeForNewEntry: false };
   if (command.command === 'working-orders') return intents.filter(i => !['FILLED', 'CANCELED', 'EXPIRED', 'REJECTED', 'BLOCKED'].includes(i.state));
-  if (command.command === 'fills') return intents.flatMap(i => i.orders.filter(o => o.filled > 0).map(o => ({ intentId: i.id, ...o, simulated: i.config.mode === 'SIMULATION' })));
-  if (command.command === 'diagnostics') return { diagnostic: s.diagnostic, pendingTasks: s.tasks.length, deadLetters: s.deadLetters.length, readiness: readiness(s.config) };
+  if (command.command === 'fills') return intents.flatMap(i => i.orders.filter(o => o.filled > 0).map(o => ({ intentId: i.id, ...o,
+    broker: i.config.broker, account: i.config.accountId, symbol: i.alert.symbol, expirationDate: i.alert.expirationDate,
+    requestedContracts: i.order.quantity, quantityUnit: 'FOUR_LEG_SPREADS', priceUnit: 'OPTION_POINTS_PER_SPREAD',
+    orderType: i.config.strategySettings.pricing.kind === 'MARKET' ? 'MARKET' : 'LIMIT',
+    simulated: i.config.mode === 'SIMULATION' })));
+  if (command.command === 'diagnostics') return { diagnostic: s.diagnostic, notices: s.notices, pendingTasks: s.tasks.length, deadLetters: s.deadLetters.length, readiness: readiness(s.config) };
   return publicState;
 }
 export interface ReceiverSecrets extends AgentSecrets { controlToken: string; webhookSecret: string; webhookId: string; }

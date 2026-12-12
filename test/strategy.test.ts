@@ -63,13 +63,13 @@ test('DST, holiday gap, early close, Friday/Monday and expiration-day checks use
   assert.equal(easternDate(Date.parse('2026-12-02T01:00:00Z')), '2026-12-01');
   assert.throws(() => pair(snapshot(), simulationConfig(), { simulationOnly: true, sessions: [] } as Calendar, start));
 });
-test('four exact PM contracts, fresh quotes, limits and permissions are required', async () => {
+test('four exact PM contracts, valid quote evidence and permissions are required', async () => {
   const store = new LocalStore(':memory:'); const b = new SimulationBroker(store); const c = simulationConfig();
   const evidence = await b.preflight(alert('SPX'), c, start);
   const built = construct(alert('SPX'), 4, c, evidence, start, 'fixture');
   assert.equal(built.order.legs.length, 4); assert.equal(built.order.credit, null);
   assert.deepEqual(built.order.legs.map(l => l.quantity), [4, 4, 4, 4]);
-  for (const changes of [{ settlement: 'AM' }, { bid: -1 }, { ask: 0 }, { quotedAt: start - 16000 },
+  for (const changes of [{ settlement: 'AM' }, { bid: -1 }, { ask: 0 }, { quotedAt: start + 1000 }, { quotedAt: NaN }, { quotedAt: 0 },
     { realtime: false }, { root: 'SPX' }, { expiration: '2026-12-03' }, { tradableUntil: start - 1 }]) {
     const e = structuredClone(evidence); Object.assign(e.contracts[0]!, changes);
     assert.throws(() => construct(alert('SPX'), 4, c, e, start, 'fixture'));

@@ -42,7 +42,7 @@ These steps do not place orders. No LLM API key is required for the running bot.
 
 ## 2. Choose your own account and settings
 
-Ask the agent to explain each setting and record your choices. Do not accept invented default quantities, risk limits or entry windows.
+The agent should prepare one plain-language settings review from the authenticated provider's validated `configurationProposal`, when supplied. Choose your own base quantities and account; preserve choices already approved. Review the proposed timing and pricing together instead of answering a separate question for each technical field. Provider defaults remain proposals, never automatic approvals. If the provider has not supplied a required setting, identify the gap and keep setup incomplete; do not invent missing settings.
 
 ```sh
 npm run cli -- select-mode live
@@ -53,17 +53,21 @@ For tastytrade, replace `tradier` with `tastytrade`. These edit the local draft 
 
 Review `.local/config.json` against `config.schema.json` and [the strategy guide](overnight-options.md). Keep `paused=true` and `liveEnabled=false` while configuring. Choose SPX/RUT base quantities; matching-day eligibility can halve both allocations. Tradier's Overnight Options pricing is `{"kind":"MARKET"}`. tastytrade uses the proposed 1.95 start, 0.05 decrement, 5-second scheduling target, and SPX 1.40 / RUT 1.35 floors, subject to your review.
 
-Choose entry-open, last-entry and cancellation offsets relative to the broker calendar's cash close, plus quote-age, contract, modeled-loss, fee and buying-power limits. This release routes regular-session Day orders only. The cancellation offset must be at most 15 minutes after cash close; the entry cutoff must be earlier than or equal to cancellation. It does not enable Curb or overnight-session routing. The member/agent must confirm broker support for the intended window. Real-time quote checks and previews continue before entry/repricing.
+The consolidated proposal must include entry-open, last-entry and cancellation offsets relative to cash close. The setup agent validates these values against the installed schema and broker policy before presenting the review. This release routes regular-session Day orders only. The cancellation offset must be at most 15 minutes after cash close; the entry cutoff must be earlier than or equal to cancellation. It does not enable Curb or overnight-session routing. The agent checks broker support for the intended window. Real-time quote checks and previews continue before entry/repricing.
 
 For market orders, the modeled wing-width risk estimate is not a guaranteed loss cap or credit floor. For tastytrade, a partial fill stops further repricing; the remaining order stays at its current limit until filled or canceled at the approved deadline. Neither broker has an automatic early-exit strategy here.
 
 ## 3. Enter credentials privately
+
+For both connections, prefer [one private setup window](private-setup.md). The member saves each step and waits for the agent; the agent checks it before opening the next step in the same tab. No new credential window is needed between broker and provider.
 
 Obtain the HTTPS API origin and your individual API key privately from your chosen alert provider. Its API and signed webhook must implement [the supported contract](provider-contract.md). No provider address is built into the code. It gives alert and webhook access; it does not provide broker credentials or bot configuration instructions. This repository supplies the instructions.
 
 If your provider offers a complete private connection block, your local setup agent can open the one-paste window with `npm run cli -- provider-import`; follow [provider handoff](provider-handoff.md). Paste the block only in that private local window. This saves the origin and key together and does not upload or activate anything.
 
 Otherwise, use private terminal prompts:
+
+Broker credentials can also use a local private window: the setup agent runs `npm run cli -- broker-import tradier` or `npm run cli -- broker-import tastytrade` and opens the returned address on the same computer. The member fills it privately; the agent reads only the success result. See [broker setup](brokers.md). Hosted secret upload and account selection remain separate steps.
 
 ```sh
 npm run cli -- secret TRADE_ALERT_API_ORIGIN
@@ -90,6 +94,7 @@ export UTA_URL=https://YOUR_WORKER.YOUR_SUBDOMAIN.workers.dev
 npm run cli -- upload-secrets --confirm
 npm run cli -- status
 npm run cli -- provider-check
+npm run cli -- calendar-check
 ```
 
 `upload-secrets --confirm` changes the selected hosted Worker's secrets; review `.local/worker.json` first. It passes values privately to Wrangler over stdin and prints names only. It does not deploy code. Local operation through `serve` is also supported, but the process must stay running and you need your own stable public HTTPS ingress for signed callbacks.
@@ -125,7 +130,7 @@ npm run cli -- configure .local/config.json
 npm run cli -- prepare-live
 ```
 
-`prepare-live` requires the baseline and signed test. It checks a current matching alert pair, broker session dates, exact PM contracts, quotes, permissions through preview, buying power, fees and configured risk limits. It must run during your configured prior-day entry window with current listed contracts and quotes. Outside that window it will block; complete the other setup in advance and return during the approved session. A SKIP is never overridden, even when its contracts can be previewed.
+`prepare-live` requires the baseline and signed test. It checks a current matching alert pair, broker session dates, exact PM contracts, quotes, permissions through preview, buying power and fees. It must run during your configured prior-day entry window with current listed contracts and quotes. Outside that window it will block; complete the other setup in advance and return during the approved session. A SKIP is never overridden, even when its contracts can be previewed.
 
 The command returns a proposal ID, configuration revision, preview results and a 10-minute approval deadline. It submits no real order. The agent must show this result and the full configuration to you in plain language. Only after you explicitly approve real automatic trading for that account/configuration:
 

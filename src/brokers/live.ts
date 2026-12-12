@@ -7,20 +7,22 @@ import { easternDate } from '../strategies/overnight.js';
 import { type Broker } from './types.js';
 import { TradierConnection, TastytradeConnection, tradierForm, tastyBody } from './connections.js';
 import { brokerId, decimal, items, normalizeOrder, object, records, tradierCollection } from './normalize.js';
+import type { SessionCalendarVerifier } from './session-calendar.js';
 import { calendarFromSessions, tradierSessions, tastyCalendar } from './calendar.js';
+import { BrokerOrderRejected, type RejectionReason } from './rejections.js';
 
 export async function configurationHash(config: Config): Promise<string> {
   const { revision: _revision, paused: _paused, liveEnabled: _enabled, ...policy } = config;
   return digest(JSON.stringify(policy));
 }
-interface Dispatch { args: OrderArgs; created: number; brokerId?: string; parentId?: string; wireCorrelation: string; }
+interface Dispatch { args: OrderArgs; created: number; brokerId?: string; parentId?: string; wireCorrelation: string; rejection?: RejectionReason; }
 interface OwnedIntent { state: string; order: OrderArgs; config: Config; pendingCorrelation?: string; entryDeadline: number; }
 export class LiveBroker implements Broker {
   readonly simulation = false;
   private readonly account: string;
   private readonly prefix: string;
   constructor(private store: Store, private config: Config,
-    private connection: TradierConnection | TastytradeConnection, private clock = Date.now) {
+    private connection: TradierConnection | TastytradeConnection, private clock = Date.now, private calendarVerifier?: SessionCalendarVerifier) {
     requireThat(config.mode === 'LIVE' && config.environment === 'production' && config.accountId, 'LIVE_ACCOUNT_REQUIRED');
     this.account = config.accountId;
     this.prefix = key('live-order', config.broker, config.environment, this.account) + ':';
@@ -39,6 +41,7 @@ export class LiveBroker implements Broker {
     return !positions.some(p => args.legs.some(l => l.symbol === p.symbol) && decimal.parse(p.quantity) !== 0);
   }
   async calendar(now: number): Promise<Calendar> {
+    requireThat(this.calendarVerifier, 'CALENDAR_VERIFIER_REQUIRED');
     const date = easternDate(now);
     if (this.connection instanceof TradierConnection) {
       const first = new Date(`${date.slice(0, 7)}-01T12:00:00Z`);
@@ -46,10 +49,10 @@ export class LiveBroker implements Broker {
       const result = [];
       for (const month of [first, next]) result.push(...tradierSessions(await this.connection.request(
         `/markets/calendar?year=${month.getUTCFullYear()}&month=${month.getUTCMonth() + 1}`)));
-      return calendarFromSessions(result);
+      return this.calendarVerifier.verify(calendarFromSessions(result), now);
     }
     const until = new Date(now + 14 * 86400000).toISOString().slice(0, 10);
-    return tastyCalendar(await this.connection.request(`/market-time/sessions?instrument-collection=Equity&from-date=${date}&to-date=${until}`));
+    return this.calendarVerifier.verify(tastyCalendar(await this.connection.request(`/market-time/sessions?instrument-collection=Equity&from-date=${date}&to-date=${until}`)), now);
   }
   private async dispatches() {
     return this.store.atomic(async tx => [...(await tx.list<Dispatch>({ prefix: this.prefix })).values()]);
@@ -91,6 +94,17 @@ export class LiveBroker implements Broker {
       await tx.put(storageKey, { ...current, brokerId: id });
     });
   }
+  private async recordRejection<T>(record: Dispatch, request: () => Promise<T>): Promise<T> {
+    try { return await request(); }
+    catch (e) {
+      if (e instanceof BrokerOrderRejected) await this.store.atomic(async tx => {
+        const storageKey = this.prefix + encodeURIComponent(record.args.correlation);
+        const current = await tx.get<Dispatch>(storageKey); requireThat(current, 'DURABLE_DISPATCH_MISSING');
+        await tx.put(storageKey, { ...current, rejection: e.reason });
+      });
+      throw e;
+    }
+  }
   async preview(args: OrderArgs) {
     if (this.connection instanceof TradierConnection) {
       const p = await this.connection.preview(args);
@@ -123,6 +137,7 @@ export class LiveBroker implements Broker {
   async find(correlation: string, submittedAt: number): Promise<BrokerOrder[]> {
     const record = await this.store.atomic(tx => tx.get<Dispatch>(this.prefix + encodeURIComponent(correlation)));
     requireThat(record, 'DURABLE_DISPATCH_MISSING');
+    if (record.rejection) throw new BrokerOrderRejected(record.rejection);
     if (record.brokerId) return [await this.get(record.brokerId)];
     const orders = await this.rawOrders(submittedAt);
     const matches = orders.filter(r => record.parentId ? String(r['replaces-order-id']) === record.parentId :
@@ -140,9 +155,11 @@ export class LiveBroker implements Broker {
     let id: string;
     if (this.connection instanceof TradierConnection) {
       const form = tradierForm(args); form.delete('preview');
-      id = brokerId.parse(object.parse((await this.connection.request(this.path('orders'), form)).order).id);
+      const connection = this.connection;
+      id = brokerId.parse(object.parse((await this.recordRejection(record, () => connection.request(this.path('orders'), form))).order).id);
     } else {
-      const r = await this.connection.request(this.path('orders'), { ...tastyBody(args), 'automated-source': true });
+      const connection = this.connection;
+      const r = await this.recordRejection(record, () => connection.request(this.path('orders'), { ...tastyBody(args), 'automated-source': true }));
       id = brokerId.parse(object.parse(object.parse(r.data).order).id);
     }
     await this.attach(record, id);
@@ -168,7 +185,8 @@ export class LiveBroker implements Broker {
     const args = { ...parent.args, credit, correlation };
     const record = await this.remember(args, parent);
     const body = { ...tastyBody({ ...args, correlation: parent.wireCorrelation }), 'automated-source': true };
-    const r = await this.connection.request(this.path(`orders/${encodeURIComponent(id)}`), body, false, 'PUT');
+    const connection = this.connection;
+    const r = await this.recordRejection(record, () => connection.request(this.path(`orders/${encodeURIComponent(id)}`), body, false, 'PUT'));
     const newId = brokerId.parse(object.parse(r.data).id);
     requireThat(newId !== id, 'REPLACEMENT_ID_UNVERIFIED');
     await this.attach(record, newId);
@@ -181,7 +199,8 @@ export class LiveBroker implements Broker {
     const session = calendar.sessions.find(s => s.date === easternDate(now));
     requireThat(session && session.date === alert.alertDate && session.next === alert.expirationDate, 'NOT_CURRENT_PRIOR_DAY_SESSION');
     // This adapter routes Day orders in the regular index-options session only, not Curb/GTH.
-    const until = Date.parse(session.close) + 15 * 60000;
+    requireThat(session.entrySessionEndsAt, 'REGULAR_SESSION_CUTOFF_UNVERIFIED');
+    const until = Date.parse(session.entrySessionEndsAt);
     requireThat(now < until && config.strategySettings.timing && config.strategySettings.timing.cancelMinutesAfterClose <= 15, 'BROKER_REGULAR_SESSION_REQUIRED');
     const strikes = [alert.strikes.putBuy, alert.strikes.putSell, alert.strikes.callSell, alert.strikes.callBuy];
     let contracts: Contract[], buyingPower: number, positions: Record<string, unknown>[];
