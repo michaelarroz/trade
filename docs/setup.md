@@ -16,7 +16,7 @@ npm run demo
 npm run cli -- setup
 ```
 
-Nothing here needs an LLM API key. The agent helps you configure deterministic software. Keep execution disabled during initial setup; explicit activation is covered in the live guide. Local files under `.local/`, `.env*`, `.dev.vars*`, `.wrangler/`, and generated outputs are ignored by Git.
+Nothing here needs an LLM API key. The agent helps you configure deterministic software. Setup starts in LIVE production mode with execution paused and disabled. Once connections and settings are verified, the member explicitly enables live trading as covered in the live guide; no simulation setup is required. Local files under `.local/`, `.env*`, `.dev.vars*`, `.wrangler/`, and generated outputs are ignored by Git.
 
 ## 2. Review your strategy and draft configuration
 
@@ -32,10 +32,10 @@ npm run cli -- status
 `select-strategy` and `select-broker` edit the local **draft** `.local/config.json`. They do not change a running installation until `configure` succeeds. Example account selection (replace the placeholder privately):
 
 ```sh
-npm run cli -- select-broker tradier sandbox YOUR_ACCOUNT_ID
+npm run cli -- select-broker tradier production YOUR_ACCOUNT_ID
 ```
 
-Or select `tastytrade sandbox YOUR_ACCOUNT_ID`. Account IDs are not API tokens, but ordinary output masks them. Never let the agent choose the first account automatically.
+Or select `tastytrade production YOUR_ACCOUNT_ID`. Account IDs are not API tokens, but ordinary output masks them. Never let the agent choose the first account automatically.
 
 Edit `.local/config.json` using [config.example.json](../config.example.json) and [the versioned schema](../config.schema.json). Only `overnight-condor-v1` is supported. All of its policy fields are nested in `strategySettings`. For Tradier, select `{"kind":"MARKET"}`. For tastytrade, review the proposed ladder in [the strategy guide](overnight-options.md). Do not apply these execution choices to future strategies automatically.
 

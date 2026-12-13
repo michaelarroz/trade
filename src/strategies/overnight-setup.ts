@@ -20,7 +20,7 @@ export const overnightSetup = {
     'Select your broker and account. Use a validated matching-broker configurationProposal for one plain-language settings review, preserving prior member choices. Do not invent missing settings or add extra risk controls. Review strategySettings using docs/overnight-options.md; preview and configure only after member approval.',
     'Follow docs/deployment.md before hosting a receiver. Inspect webhook status before approving registration or replacement.',
     'Install the returned signing secret in the receiver, verify the callback, request a signed test, then inspect diagnostics.',
-    'For live trading, follow docs/live-setup.md: select LIVE production mode, review settings, run prepare-live, then approve activate-live for the exact proposal. API access alone does not activate trading.',
+    'For live trading, follow docs/live-setup.md: keep the default LIVE production mode paused, verify connections and review settings, run prepare-live, then let the member explicitly enable live trading for the exact proposal. API access alone does not activate trading.',
   ],
   liveExecutionAvailable: true, liveReady: false,
 } as const;

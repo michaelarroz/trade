@@ -119,7 +119,7 @@ async function webhook(action: string, args: string[], secret: Record<string, st
 async function main() {
   const [cmd = 'help', ...args] = process.argv.slice(2).filter(v => v !== '--json');
   if (cmd === 'help') {
-    out({ name: 'Open Source Tradebot', mode: 'SIMULATION', commands: [
+    out({ name: 'Open Source Tradebot', defaultMode: defaultConfig.mode, commands: [
       'setup', 'secret NAME', 'connection-setup tradier|tastytrade', 'connection-setup-next broker|provider', 'provider-import', 'broker-import tradier|tastytrade', 'serve', 'select-mode live|simulation', 'deployment-plan WORKER_NAME', 'upload-secrets --confirm', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'calendar-check', 'select-strategy overnight-condor-v1',
       'select-broker tradier|tastytrade sandbox|production ACCOUNT_ID', 'connections',
       'preview CONFIG.json', 'configure CONFIG.json', 'quantities SPX RUT REVISION', 'pause', 'resume',
@@ -134,9 +134,10 @@ async function main() {
     if (!current.CONTROL_TOKEN) await saveSecrets({ ...current, CONTROL_TOKEN: randomBytes(32).toString('hex') });
     try { await writeFile(resolve(dir, 'config.json'), JSON.stringify(defaultConfig, null, 2) + '\n', { flag: 'wx', mode: 0o600 }); }
     catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
-    out({ setup: true, mode: 'SIMULATION', liveEnabled: false,
+    const configured = configSchema.parse(await readJson(resolve(dir, 'config.json')));
+    out({ setup: true, mode: configured.mode, environment: configured.environment, paused: configured.paused, liveEnabled: configured.liveEnabled,
       disclaimer: 'Independent project; not officially owned or endorsed by strategy providers or brokers. We are not financial advisers. You control your own agent, setup and trading decisions, at your own risk. Read DISCLAIMER.md.',
-      next: 'npm run cli -- serve', readiness: readiness() }); return;
+      next: 'Continue broker/account and alert API/webhook setup in this same installation. After verified checks, the member reviews settings and explicitly enables live trading.', readiness: readiness(configured) }); return;
   }
   if (cmd === 'strategy-guide') {
     const selected = args[0] ?? configSchema.parse(await readJson(resolve(dir, 'config.json'))).strategy;

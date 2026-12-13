@@ -159,7 +159,9 @@ test('public guide serves instructions and source links, never trading or member
     assert.match(visible, /bot repository is public/);
     assert.match(visible, /Simulation only/);
     assert.match(html, /https:\/\/github.com\/michaelarroz\/trade/);
-    assert.doesNotMatch(html, /<form\b|<input\b|<button\b|<iframe\b/);
+    assert.doesNotMatch(html, /<form\b|<input\b|<textarea\b|<iframe\b/);
+    assert.equal((html.match(/<button\b/g) ?? []).length, 1, 'Only the public prompt copy button is allowed');
+    assert.match(html, /Copy &amp; paste into your AI agent/);
     for (const [, href] of html.matchAll(/href="(\/guides\/[^"#]+)"/g)) {
       assert.equal((await fetch(origin + href)).status, 200, href);
     }

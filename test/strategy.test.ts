@@ -25,9 +25,9 @@ for (const [spx, rut, actionSPX, actionRUT, expected] of [
   const plan = pair(s, c, calendar, start);
   assert.deepEqual([plan.quantities.SPX, plan.quantities.RUT], expected);
 });
-test('schema rejects fractional/negative quantities, live mode, unknown strategies and broker pricing mismatch', () => {
+test('schema rejects fractional/negative quantities, invalid mode/environment combinations, unknown strategies and broker pricing mismatch', () => {
   for (const quantity of [-1, 0.5, NaN, Infinity]) assert.equal(configSchema.safeParse({ ...defaultConfig, strategySettings: { ...defaultConfig.strategySettings, quantities: { SPX: quantity, RUT: 0 } } }).success, false);
-  for (const patch of [{ liveEnabled: true }, { mode: 'LIVE' }, { strategy: 'breach' },
+  for (const patch of [{ mode: 'SIMULATION', liveEnabled: true }, { environment: 'sandbox' }, { strategy: 'breach' },
     { broker: 'tastytrade', strategySettings: { ...defaultConfig.strategySettings, pricing: { kind: 'MARKET' } } }, { strategySettings: { ...defaultConfig.strategySettings, pricing: { kind: 'LIMIT', credit: 1.95 } } },
     { strategySettings: { ...defaultConfig.strategySettings, pricing: { kind: 'LADDER', start: 1.95, decrement: 0.05, intervalSeconds: 5, floors: { SPX: 1.4, RUT: 1.35 } } } }])
     assert.equal(configSchema.safeParse({ ...defaultConfig, ...patch }).success, false);

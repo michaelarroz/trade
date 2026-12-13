@@ -60,7 +60,9 @@ test('agent-only test secret upload rejects trading credentials and nonempty/liv
   const cli = resolve('dist/cli.mjs');
   const invoke = async (...args: string[]) => JSON.parse((await promisify(execFile)(process.execPath, [cli, ...args], { cwd: dir })).stdout) as Record<string, unknown>;
   try {
-    await invoke('setup'); await invoke('deployment-plan', 'isolated-agent-test');
+    await invoke('setup'); await invoke('select-mode', 'simulation');
+    assert.equal((await invoke('setup')).mode, 'SIMULATION'); // Rerunning setup reports and preserves the existing draft.
+    await invoke('deployment-plan', 'isolated-agent-test');
     const secretPath = join(dir, '.local/secrets.json');
     const configPath = join(dir, '.local/config.json');
     const initialConfig = JSON.parse(await readFile(configPath, 'utf8'));
@@ -101,9 +103,9 @@ test('real CLI setup and authenticated local server keep safe defaults and rejec
     assert.equal(guide.instructionsSource, 'repository'); assert.equal(guide.liveReady, false);
     await assert.rejects(invoke('strategy-guide', 'unknown-strategy'));
     const setup = await invoke('setup'); assert.equal(setup.liveEnabled, false);
+    assert.equal(setup.mode, 'LIVE'); assert.equal(setup.environment, 'production'); assert.equal(setup.paused, true);
     assert.deepEqual(await invoke('strategy-guide'), guide);
     assert.equal((await stat(join(dir, '.local/secrets.json'))).mode & 0o077, 0);
-    await invoke('select-mode', 'live');
     const draft = JSON.parse(await readFile(join(dir, '.local/config.json'), 'utf8'));
     assert.equal(draft.mode, 'LIVE'); assert.equal(draft.environment, 'production');
     assert.equal(draft.paused, true); assert.equal(draft.liveEnabled, false);
@@ -147,7 +149,8 @@ test('real CLI setup and authenticated local server keep safe defaults and rejec
     });
     const status = await invoke('status'); const config = status.config as { paused: boolean; revision: number };
     assert.equal(config.paused, true); assert.equal(config.revision, 1);
-    assert.equal((status.config as { mode: string }).mode, 'SIMULATION'); // A local draft cannot activate the service.
+    assert.equal((status.config as { mode: string }).mode, 'LIVE');
+    assert.equal((status.config as { liveEnabled: boolean }).liveEnabled, false); // LIVE mode is not activation.
     await assert.rejects(invoke('provider-check'), (error: unknown) => {
       assert.equal(JSON.parse((error as { stdout: string }).stdout).error, 'FEED_SECRET_MISSING'); return true;
     });

@@ -40,8 +40,8 @@ export const configSchema = z.object({
   .refine(c => c.mode === 'LIVE' ? c.environment === 'production' : !c.liveEnabled);
 export type Config = z.infer<typeof configSchema>;
 export const defaultConfig: Config = {
-  schemaVersion: 2, revision: 1, mode: 'SIMULATION', liveEnabled: false,
-  strategy: 'overnight-condor-v1', paused: true, broker: 'tradier', environment: 'sandbox',
+  schemaVersion: 2, revision: 1, mode: 'LIVE', liveEnabled: false,
+  strategy: 'overnight-condor-v1', paused: true, broker: 'tradier', environment: 'production',
   accountId: null, strategySettings: { quantities: { SPX: 0, RUT: 0 }, supportedLevels: ['Level 1', 'Level 2', 'Level 3', 'Level 4'],
   pricing: { kind: 'UNSET' }, timing: null },
 };

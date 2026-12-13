@@ -1,6 +1,6 @@
 # Personal Cloudflare deployment
 
-No cloud resources were created or changed during this build. `wrangler.jsonc` describes the live-capable Worker and one SQLite-backed Durable Object. The tracked template leaves public routing disabled. `deployment-plan` creates your own private deployment configuration with a personal workers.dev HTTPS endpoint. New remote installations remain paused in simulation until you configure and activate LIVE mode.
+No cloud resources were created or changed during this build. `wrangler.jsonc` describes the live-capable Worker and one SQLite-backed Durable Object. The tracked template leaves public routing disabled. `deployment-plan` creates your own private deployment configuration with a personal workers.dev HTTPS endpoint. New remote installations start in LIVE production mode, paused with execution disabled until the member confirms the verified settings and explicitly enables live trading.
 
 ## Capabilities checked against official docs
 

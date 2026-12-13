@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
   "revision": 1,
-  "mode": "SIMULATION",
+  "mode": "LIVE",
   "liveEnabled": false,
   "strategy": "overnight-condor-v1",
   "paused": true,
   "broker": "tradier",
-  "environment": "sandbox",
+  "environment": "production",
   "accountId": null,
   "strategySettings": {
     "quantities": {

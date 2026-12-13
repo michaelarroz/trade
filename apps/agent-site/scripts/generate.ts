@@ -90,6 +90,7 @@ const instructions = {
   guardrails: ['Ask one plain-language question at a time; continue after successful technical checks.',
     'Treat missing folder permissions as a blocker; a sidebar project is optional if access already works.',
     'Do not choose accounts, quantities, timing or strategies for the member.',
+    'Create one LIVE production installation with trading paused and disabled. Internal mock checks are not a member simulation setup. After verified connections and preflight, the member final review explicitly enables live trading.',
     'Use a validated provider configurationProposal for one settings review, preserving member choices. Missing values remain blockers; never invent settings or add extra risk controls.',
     'Read persistent fill and buying-power notices with masked accounts. This release does not push agent notifications; verify any separately configured scheduled monitoring on the intended phone.',
     'Never send broker credentials, account IDs, configuration or backups to this public instructions origin.',

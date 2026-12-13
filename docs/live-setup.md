@@ -8,7 +8,7 @@ Both an authenticated alert API and a signed webhook are required for member aut
 
 ## One installation, guided through activation
 
-The normal member path creates one permanent, live-capable installation. Practice checks use synthetic data or mocked connections while real trading stays disabled; they do not require a second deployment. Continue configuring that same installation, preserve its database and credentials, and activate it only after the member's final review. Do not offer an isolated test Worker as the default member setup. The separate connection-test procedure in docs/mobile-agents.md is for an explicitly requested diagnostic or development test.
+The normal member path creates one permanent installation directly in LIVE production mode, with paused=true and liveEnabled=false. Practice checks use synthetic data or mocked connections while real trading stays disabled; they do not require a second deployment. Continue configuring that same installation, preserve its database and credentials, and activate it only after the member's final review. Do not offer an isolated test Worker as the default member setup. The separate connection-test procedure in docs/mobile-agents.md is for an explicitly requested diagnostic or development test.
 
 Guide the member through broker connection and account selection, then their strategy's API and webhook, then remaining settings, hosting, phone connection and final activation. Explain webhook requirements when collecting the API connection; actual registration and signed delivery verification require the member's deployed HTTPS receiver. Ask one question or request one action at a time, skip already completed decisions, and perform the technical work between questions.
 
@@ -45,11 +45,10 @@ These steps do not place orders. No LLM API key is required for the running bot.
 The agent should prepare one plain-language settings review from the authenticated provider's validated `configurationProposal`, when supplied. Choose your own base quantities and account; preserve choices already approved. Review the proposed timing and pricing together instead of answering a separate question for each technical field. Provider defaults remain proposals, never automatic approvals. If the provider has not supplied a required setting, identify the gap and keep setup incomplete; do not invent missing settings.
 
 ```sh
-npm run cli -- select-mode live
 npm run cli -- select-broker tradier production YOUR_ACCOUNT_ID
 ```
 
-For tastytrade, replace `tradier` with `tastytrade`. These edit the local draft only. LIVE requires the production environment. The running service remains inactive until explicit activation.
+For tastytrade, replace `tradier` with `tastytrade`. Account selection edits the local draft only. Setup already uses LIVE production mode. The running service remains inactive until explicit activation.
 
 Review `.local/config.json` against `config.schema.json` and [the strategy guide](overnight-options.md). Keep `paused=true` and `liveEnabled=false` while configuring. Choose SPX/RUT base quantities; matching-day eligibility can halve both allocations. Tradier's Overnight Options pricing is `{"kind":"MARKET"}`. tastytrade uses the proposed 1.95 start, 0.05 decrement, 5-second scheduling target, and SPX 1.40 / RUT 1.35 floors, subject to your review.
 
@@ -132,7 +131,7 @@ npm run cli -- prepare-live
 
 `prepare-live` requires the baseline and signed test. It checks a current matching alert pair, broker session dates, exact PM contracts, quotes, permissions through preview, buying power and fees. It must run during your configured prior-day entry window with current listed contracts and quotes. Outside that window it will block; complete the other setup in advance and return during the approved session. A SKIP is never overridden, even when its contracts can be previewed.
 
-The command returns a proposal ID, configuration revision, preview results and a 10-minute approval deadline. It submits no real order. The agent must show this result and the full configuration to you in plain language. Only after you explicitly approve real automatic trading for that account/configuration:
+The command returns a proposal ID, configuration revision, preview results and a 10-minute approval deadline. It submits no real order. The agent must show this result, verified broker/API/webhook connections and the full configuration to you in one final review. Your explicit “Enable live trading” confirmation for that account/configuration is the activation decision; do not add another simulation step or ask for the same approval again:
 
 ```sh
 npm run cli -- activate-live PROPOSAL_ID --confirm-live

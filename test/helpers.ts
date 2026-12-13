@@ -18,7 +18,7 @@ export function snapshot(now = start): Snapshot {
     data: [{ symbol: 'SPX', alert: alert('SPX') }, { symbol: 'RUT', alert: alert('RUT') }] };
 }
 export function simulationConfig(): Config {
-  return { ...structuredClone(defaultConfig), paused: false, accountId: 'SIMULATION', strategySettings: { ...defaultConfig.strategySettings, quantities: { SPX: 8, RUT: 8 },
+  return { ...structuredClone(defaultConfig), mode: 'SIMULATION', environment: 'sandbox', paused: false, accountId: 'SIMULATION', strategySettings: { ...defaultConfig.strategySettings, quantities: { SPX: 8, RUT: 8 },
     pricing: { kind: 'MARKET' }, timing: { openMinutesAfterClose: 0, entryMinutesAfterClose: 20, cancelMinutesAfterClose: 25 } } };
 }
 export async function signed(body: unknown, now = start, secret = 'whsec_simulation_fixture_only') {
