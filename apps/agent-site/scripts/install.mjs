@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const roots = new Set(['package.json', 'package-lock.json', 'tsconfig.json', 'wrangler.jsonc', 'wrangler.lab.jsonc',
+const roots = new Set(['package.json', 'package-lock.json', 'tsconfig.json', 'wrangler.jsonc', 'wrangler.lab.jsonc', 'wrangler.paper.jsonc',
   'config.schema.json', 'config.example.json', 'README.md', 'AGENTS.md', 'CLAUDE.md',
   'DISCLAIMER.md', 'SECURITY.md', 'LICENSE', '.gitignore']);
 

@@ -18,13 +18,13 @@ node install.mjs --manifest https://YOUR_SETUP_SITE/api/v1/releases/RELEASE_ID/m
 The installer downloads the bundle again from that pinned manifest, checks its hash and release ID, validates every path and file digest, and extracts ordinary files. There are no archive symlinks, executable install hooks or Git metadata in the JSON bundle. A failed or interrupted extraction must be inspected; never overwrite a partially populated or established installation blindly.
 
 5. Switch to the extracted folder and follow the pinned [live setup](live-setup.md). Start with `npm ci`, `npm run validate`, `npm run test:runtime`, `npm run demo`, and `npm run cli -- setup`. Installation checks use simulation/mock brokers. The installed bot starts in LIVE production mode with execution disabled and paused, zero quantities and no account. Tests are internal checks, not a separate member simulation setup. Do not build a new trading engine or invent undocumented commands.
-6. Ask one plain-language question at a time. Let the member select a supported strategy, broker, account and settings. Check the broker authorization requirements in [brokers.md](brokers.md). Guide private credential entry locally, prepare member-owned hosting, obtain deployment approval, verify the integration and obtain a separate live-activation approval. Passing offline tests is not live readiness.
+6. Ask one plain-language question at a time. Use Tradier, the only broker offered for current member setup. Let the member select their compatible external strategy provider, account and settings. Check the broker authorization requirements in [brokers.md](brokers.md). Guide private credential entry locally, prepare member-owned hosting, obtain deployment approval, verify the integration and complete one final settings-and-live-activation review. Passing offline tests is not live readiness.
 
 If the agent already has folder and terminal access, adding a sidebar project must not interrupt setup. If required access is missing, guide only that step. The instructions API itself cannot create a folder in a member's computer or grant hosting permissions.
 
 ## Configuration and operation
 
-- `config.schema.json`: current configuration shape and broker-specific pricing constraints. Additional runtime validation still applies.
+- `config.schema.json`: current configuration shape and broker-specific pricing constraints. Retained compatibility identifiers do not expand the current Tradier-only onboarding scope. Additional runtime validation still applies.
 - `control.schema.json`: generated from the installed runtime's actual command validator. This is the member backend contract, **not** a POST endpoint on the publisher site.
 - `alerts.schema.json` and `docs/provider-contract.md`: the implemented Overnight Options snapshot and signed callback contract. More providers require working adapters and full validation, not arbitrary URLs.
 - `strategies.json`: implemented strategies and their supported execution policies. Only Overnight Options is currently implemented; do not display future strategies as available.

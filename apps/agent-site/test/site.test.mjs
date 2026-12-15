@@ -42,6 +42,7 @@ test('pinned resources and source bundle match the exact published bytes and cur
 
 test('public API workflow is read-only and keeps member control on the separate installation', async () => {
   const instructions = JSON.parse(await bytesAt(manifest.instructions.href));
+  assert.deepEqual(instructions.supportedBrokers, ['tradier']);
   assert.equal(instructions.publicService.acceptsCredentials, false);
   assert.equal(instructions.publicService.acceptsMemberConfiguration, false);
   assert.equal(instructions.publicService.executesTrades, false);
@@ -60,6 +61,10 @@ test('public API workflow is read-only and keeps member control on the separate 
   assert.deepEqual(instructions.alertConnections.required, ['authenticated_alert_api', 'signed_webhook']);
   const strategies = JSON.parse(await bytesAt(manifest.strategies.href));
   assert.deepEqual(strategies.strategies.map(strategy => strategy.id), ['overnight-condor-v1']);
+  assert.deepEqual(strategies.supportedBrokers, ['tradier']);
+  assert.deepEqual(strategies.strategies[0].executionModes, { tradier: 'MARKET' });
+  assert.ok(bundle.files.some(file => file.path === 'wrangler.paper.jsonc'));
+  assert.ok(bundle.files.some(file => file.path === 'docs/member-start.md'));
   const api = JSON.parse(await bytesAt(manifest.resources['openapi.json'].href));
   for (const [path, methods] of Object.entries(api.paths)) {
     assert.deepEqual(Object.keys(methods), ['get']);

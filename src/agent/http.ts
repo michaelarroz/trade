@@ -5,6 +5,7 @@ import { configSchema, masked, requireThat, safeError, type Config } from '../mo
 import { overnightSettingsSchema } from '../strategies/overnight-settings.js';
 import { digest, readBounded } from '../providers/alert-api.js';
 import type { Tx } from '../storage.js';
+import { historyQuery } from '../alert-history.js';
 
 export interface AgentSecrets {
   AGENT_ORIGIN?: string;
@@ -18,6 +19,7 @@ const settingsInput = z.object({ expectedRevision: z.number().int().positive(), 
 const intentInput = z.object({ intentId: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 const proposalInput = z.object({ proposalId: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 const tools = [
+  ['tradebot_alert_history', 'Read permanent incoming alert notifications and observed full feed versions, including SKIP. Use nextCursor as after to read further pages. Historical records are not permission to trade or replay alerts.', historyQuery, true],
   ['tradebot_status', 'Read bot status, masked account, settings, readiness and persistent fill/buying-power notices. Use before proposing changes. Notices are read on request; this tool does not subscribe to automatic notifications.', empty, true],
   ['tradebot_working_orders', 'Read recorded bot-owned working orders, including uncertain outcomes. These are not a fresh broker position check.', empty, true],
   ['tradebot_fills', 'Read recorded fill prices, contract quantities, symbols, broker and masked account. Quantities count four-leg spreads. Simulation is labeled; unknown prices remain unknown. Submitted limits are not fill prices.', empty, true],
@@ -73,7 +75,7 @@ function reviewMarkup(review: Review) {
     return context + `<h2>What will change</h2>${changed.length ? changed.map(([label, value]) => `<h3>${escape(label)}</h3><p>Current: ${escape(current.find(([key]) => key === label)?.[1] ?? '')}<br>Proposed: <strong>${escape(value)}</strong></p>`).join('') : '<p>No setting values change. Saving still pauses trading and revokes activation.</p>'}<details><summary>Review all proposed settings</summary>${list(settingRows(review.proposed))}</details>`;
   }
   const action = review.action === 'activate-live' ? 'Enable live trading' : review.action === 'resume' ? 'Resume this configuration' : 'Request cancellation of this bot-owned order';
-  return context + `<h2>${action}</h2>${list(current)}${review.preflight ? `<h2>Broker preview checks</h2><p>These previews are not fills.</p><pre>${escape(JSON.stringify(review.preflight, null, 2))}</pre>` : ''}${review.order ? `<h2>Recorded order to cancel</h2><pre>${escape(JSON.stringify(review.order, null, 2))}</pre>` : ''}`;
+  return context + `<h2>${action}</h2>${list(current)}${review.preflight ? `<h2>Setup connection checks</h2><p>Enabling allows future eligible trades. Order checks run when an alert is processed; these checks are not order previews or fills.</p><pre>${escape(JSON.stringify(review.preflight, null, 2))}</pre>` : ''}${review.order ? `<h2>Recorded order to cancel</h2><pre>${escape(JSON.stringify(review.order, null, 2))}</pre>` : ''}`;
 }
 function origin(value: string) {
   const u = new URL(value);
@@ -292,6 +294,7 @@ export async function handleAgentRequest(request: Request, engine: Coordinator, 
       const call = async (name: string, args: unknown) => {
         const definition = tools.find(t => t[0] === name); requireThat(definition, 'UNKNOWN_AGENT_TOOL'); definition[2].parse(args);
         requireThat(g.scope.split(' ').includes('bot:manage') || (definition[3] || name === 'tradebot_disconnect') && g.scope.split(' ').includes('bot:read'), 'INSUFFICIENT_SCOPE');
+        if (name === 'tradebot_alert_history') return control(engine, { command: 'alert-history', ...historyQuery.parse(args) });
         if (name === 'tradebot_proposal_status') {
           const { proposalId } = proposalInput.parse(args);
           return engine.store.atomic(async tx => { const p = await get<Pending>(tx, proposalId); requireThat(p.kind === 'proposal' && p.family === g.family, 'PROPOSAL_NOT_OWNED');

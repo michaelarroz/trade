@@ -35,9 +35,9 @@ npm run cli -- status
 npm run cli -- select-broker tradier production YOUR_ACCOUNT_ID
 ```
 
-Or select `tastytrade production YOUR_ACCOUNT_ID`. Account IDs are not API tokens, but ordinary output masks them. Never let the agent choose the first account automatically.
+Current member setup supports Tradier only. Account IDs are not API tokens, but ordinary output masks them. Never let the agent choose the first account automatically.
 
-Edit `.local/config.json` using [config.example.json](../config.example.json) and [the versioned schema](../config.schema.json). Only `overnight-condor-v1` is supported. All of its policy fields are nested in `strategySettings`. For Tradier, select `{"kind":"MARKET"}`. For tastytrade, review the proposed ladder in [the strategy guide](overnight-options.md). Do not apply these execution choices to future strategies automatically.
+Edit `.local/config.json` using [config.example.json](../config.example.json) and [the versioned schema](../config.schema.json). Only `overnight-condor-v1` is supported. All of its policy fields are nested in `strategySettings`. For Tradier, select `{"kind":"MARKET"}`. Do not apply these execution choices to future strategies automatically.
 
 The default price policy is `UNSET`; base quantities are zero and timing is null. The sample simulation settings are examples only. Your quantities, pricing, live timing and cancellation deadline remain explicit approval decisions.
 
@@ -50,21 +50,18 @@ The `revision` in the draft must equal the current revision reported by `status`
 
 ## 3. Supply your own credentials only when connecting
 
-The core simulation demo does not require any credential. Members obtain their API origin and individual API key privately from their chosen provider; this project does not issue keys or require access to provider infrastructure. That key unlocks alerts and webhook management, not broker access or live trading. Configuration instructions ship with this repository and are available through `strategy-guide`; the provider API does not return them. For an explicitly requested read-only broker connection, use [brokers.md](brokers.md). Enter secrets directly in your private terminal; input is hidden:
+The core simulation demo does not require any credential. Members obtain their API origin and individual API key privately from their chosen provider; this project does not issue keys or require access to provider infrastructure. That key unlocks alerts and webhook management, not broker access or live trading. Trusted agent instructions ship with this repository and are available through `strategy-guide`; a provider may supply a validated configuration proposal for the member to review. For an explicitly requested read-only broker connection, use [brokers.md](brokers.md). Enter secrets directly in your private terminal; input is hidden:
 
 ```sh
 npm run cli -- secret TRADE_ALERT_API_ORIGIN
 npm run cli -- secret TRADE_ALERT_API_KEY
 npm run cli -- secret TRADIER_ACCESS_TOKEN
-# Or for tastytrade:
-npm run cli -- secret TASTYTRADE_CLIENT_SECRET
-npm run cli -- secret TASTYTRADE_REFRESH_TOKEN
 npm run cli -- connections
 ```
 
 The CLI stores secrets in `.local/secrets.json` with mode 0600 inside a mode-0700 directory. Never paste values into chat, shell arguments, a screenshot, a URL, a tracked config, or an issue. For a hosted receiver use its secret store; a local secret file does not configure a Worker. Restart the local server after changing its secrets. `connections` checks the selected **draft** broker/account with read-only calls; it is not live-readiness approval.
 
-## 4. Verify the provider, baseline and optional webhook
+## 4. Verify the provider, baseline and required signed webhook
 
 Use the provider's API description and [provider-contract.md](provider-contract.md). The member key must belong to you. No installation requires access to provider internals. After storing your key and restarting the server, run:
 

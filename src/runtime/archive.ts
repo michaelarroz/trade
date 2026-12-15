@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { type Store, key } from '../storage.js';
 import { configSchema, requireThat } from '../model.js';
 import { type Intent } from '../coordinator.js';
+import { initializeHistory } from '../alert-history.js';
 
 const envelopeSchema = z.object({ format: z.literal('uta-encrypted-state-v1'), iv: z.array(z.number().int().min(0).max(255)).length(12),
   ciphertext: z.array(z.number().int().min(0).max(255)).min(16).max(2 * 1024 * 1024) }).strict();
@@ -14,7 +15,19 @@ async function encryptionKey(token: string) {
 const excluded = new Set(['credentialFingerprint', 'oauthRefresh', 'liveGrant', 'liveProposal', 'liveApproval']);
 const privateEntry = (key: string) => excluded.has(key) || key.startsWith('agent:');
 export async function backup(store: Store, token: string) {
-  const entries = await store.atomic(async tx => [...(await tx.list({ prefix: '' })).entries()].filter(([k]) => !privateEntry(k)));
+  const entries = await store.atomic(async tx => {
+    const result: [string, unknown][] = []; let startAfter = '', bytes = 0;
+    for (;;) {
+      const page = await tx.list({ prefix: '', startAfter, limit: 50 });
+      for (const entry of page) if (!privateEntry(entry[0])) {
+        bytes += new TextEncoder().encode(JSON.stringify(entry)).length + 1;
+        requireThat(bytes < 2 * 1024 * 1024 - 128, 'BACKUP_CAPACITY_REQUIRES_OFFLINE_EXPORT');
+        result.push(entry);
+      }
+      if (page.size < 50) return result;
+      startAfter = [...page.keys()].at(-1)!;
+    }
+  });
   const plain = new TextEncoder().encode(JSON.stringify({ version: 1, createdAt: Date.now(), entries }));
   requireThat(plain.length <= 2 * 1024 * 1024 - 16, 'BACKUP_CAPACITY_REQUIRES_OFFLINE_EXPORT');
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -40,10 +53,12 @@ export async function restore(store: Store, token: string, envelope: unknown) {
   }
   await store.atomic(async tx => {
     const existing = await tx.list({ prefix: '' });
-    requireThat([...existing.keys()].every(k => ['config', 'storageSchema', 'credentialFingerprint'].includes(k)), 'RESTORE_REQUIRES_EMPTY_INSTALLATION');
+    requireThat([...existing.keys()].every(k => ['config', 'storageSchema', 'credentialFingerprint', 'alert-history:initialized'].includes(k)), 'RESTORE_REQUIRES_EMPTY_INSTALLATION');
     const current = existing.get('config');
     if (current) requireThat(!configSchema.parse(current).liveEnabled, 'DEACTIVATE_BEFORE_RESTORE');
     for (const [k, v] of entries) await tx.put(k, v);
+    if (!entries.has('alert-history:initialized')) await tx.delete('alert-history:initialized');
+    await initializeHistory(tx, Date.now());
     await tx.put('config', { ...config, revision: config.revision + 1, paused: true, liveEnabled: false });
     for (const k of ['baseline', 'webhookTest', 'liveGrant', 'liveProposal', 'liveApproval', 'oauthRefresh']) await tx.delete(k);
   });

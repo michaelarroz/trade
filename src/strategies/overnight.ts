@@ -4,11 +4,8 @@ import { type Alert, type Calendar, type Config, type Index, type OrderArgs, typ
 export function easternDate(now: number): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
-export function timing(alert: Alert, config: Config, calendar: Calendar, now: number) {
+function sessionWindow(config: Config, session: Calendar['sessions'][number]) {
   requireThat(config.strategySettings.timing, 'TIMING_UNCONFIGURED');
-  const session = calendar.sessions.find(s => s.date === easternDate(now));
-  requireThat(session && alert.alertDate === session.date && alert.expirationDate === session.next, 'NOT_CURRENT_PRIOR_DAY_SESSION');
-  requireThat(Date.parse(alert.expiresAt) > now && alert.status === 'open', 'ALERT_NOT_OPEN');
   const close = Date.parse(session.close);
   requireThat(Number.isFinite(close) && easternDate(close) === session.date, 'INVALID_CALENDAR');
   const cutoff = session.entrySessionEndsAt ? Date.parse(session.entrySessionEndsAt) : Infinity;
@@ -19,9 +16,26 @@ export function timing(alert: Alert, config: Config, calendar: Calendar, now: nu
   requireThat(window.open < window.entry, 'NO_PERMITTED_ENTRY_WINDOW');
   return window;
 }
+export function timing(alert: Alert, config: Config, calendar: Calendar, now: number) {
+  const session = calendar.sessions.find(s => s.date === easternDate(now));
+  requireThat(session && alert.alertDate === session.date && alert.expirationDate === session.next, 'NOT_CURRENT_PRIOR_DAY_SESSION');
+  requireThat(Date.parse(alert.expiresAt) > now && alert.status === 'open', 'ALERT_NOT_OPEN');
+  return sessionWindow(config, session);
+}
 export function pair(snapshot: Snapshot, config: Config, calendar: Calendar, now: number) {
   const spx = snapshot.data.find(r => r.symbol === 'SPX')?.alert;
   const rut = snapshot.data.find(r => r.symbol === 'RUT')?.alert;
+  // A latest-state feed can still show the previous session while today's pair
+  // is being published. Wait for a fresh matching pair, never use the old one.
+  const unresolved = !spx || !rut || spx.alertDate !== rut.alertDate || spx.expirationDate !== rut.expirationDate;
+  const session = calendar.sessions.find(s => s.date === easternDate(now));
+  const wrongSession = session && [spx, rut].some(a => a && (a.alertDate !== session.date || a.expirationDate !== session.next));
+  if (session && (unresolved || wrongSession)) {
+    const window = sessionWindow(config, session);
+    requireThat(now < window.entry, 'ENTRY_DEADLINE');
+    const reason = unresolved ? 'PAIR_UNRESOLVED' : 'NOT_CURRENT_PRIOR_DAY_SESSION';
+    throw new Blocked(reason, Math.max(window.open, Math.min(now + 30000, window.entry)));
+  }
   requireThat(spx && rut, 'PAIR_UNRESOLVED');
   requireThat(spx.alertDate === rut.alertDate && spx.expirationDate === rut.expirationDate, 'PAIR_UNRESOLVED');
   for (const alert of [spx, rut]) {

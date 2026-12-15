@@ -119,11 +119,11 @@ async function webhook(action: string, args: string[], secret: Record<string, st
 async function main() {
   const [cmd = 'help', ...args] = process.argv.slice(2).filter(v => v !== '--json');
   if (cmd === 'help') {
-    out({ name: 'Open Source Tradebot', defaultMode: defaultConfig.mode, commands: [
-      'setup', 'secret NAME', 'connection-setup tradier|tastytrade', 'connection-setup-next broker|provider', 'provider-import', 'broker-import tradier|tastytrade', 'serve', 'select-mode live|simulation', 'deployment-plan WORKER_NAME', 'upload-secrets --confirm', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'calendar-check', 'select-strategy overnight-condor-v1',
-      'select-broker tradier|tastytrade sandbox|production ACCOUNT_ID', 'connections',
+    out({ name: 'Open Source Tradebot', defaultMode: defaultConfig.mode, supportedSetupBrokers: ['tradier'], commands: [
+      'setup', 'secret NAME', 'connection-setup tradier', 'connection-setup-next broker|provider', 'provider-import', 'broker-import tradier', 'serve', 'select-mode live|simulation', 'deployment-plan WORKER_NAME', 'upload-secrets --confirm', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'calendar-check', 'select-strategy overnight-condor-v1',
+      'select-broker tradier production ACCOUNT_ID', 'connections',
       'preview CONFIG.json', 'configure CONFIG.json', 'quantities SPX RUT REVISION', 'pause', 'resume',
-      'prepare-live', 'activate-live PROPOSAL_ID --confirm-live', 'deactivate-live', 'baseline', 'recover', 'status', 'latest-alerts', 'working-orders', 'fills', 'diagnostics', 'export',
+      'prepare-live', 'activate-live PROPOSAL_ID --confirm-live', 'deactivate-live', 'baseline', 'recover', 'status', 'latest-alerts', 'alert-history [AFTER_CURSOR] [LIMIT]', 'working-orders', 'fills', 'diagnostics', 'export',
       'cancel OPAQUE_INTENT_ID', 'backup FILE', 'restore FILE --confirm', 'webhook status|register URL [--replace-existing]|verify|test|delete --confirm',
       'agent-setup HTTPS_RUNTIME_ORIGIN CALLBACKS.json', 'upload-secrets --agent-test --confirm',
       'upgrade', 'uninstall'], output: 'JSON is always secret-free; --json is accepted.', readiness: readiness() }); return;
@@ -307,6 +307,7 @@ async function main() {
       next: 'Review .local/config.json, then preview and configure it against the running instance.' }); return;
   }
   let payload: unknown = { command: cmd };
+  if (cmd === 'alert-history') payload = { command: cmd, after: Number(args[0] ?? 0), limit: Number(args[1] ?? 50) };
   if (cmd === 'backup') {
     requireThat(args.length === 1, 'BACKUP_FILE_REQUIRED');
     const archive = await controlRequest({ command: 'backup' }, secret); if (archive === null) return;

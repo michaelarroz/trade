@@ -29,34 +29,15 @@ Freeze pair, eligibility, quantities and configuration revision atomically befor
 
 ## Execution settings for this strategy
 
-| Selected broker | Overnight Options execution policy |
-|---|---|
-| Tradier | One four-leg **Day market** order. No limit-price option and no guaranteed minimum credit. |
-| tastytrade | One four-leg **Day net-credit limit**, with a persisted step-down ladder. No market fallback. |
+Current member setup supports Tradier only: one four-leg **Day market** order. There is no limit-price option, repricing ladder or guaranteed minimum credit. Set `strategySettings.pricing` to `{"kind":"MARKET"}` only as part of the member-reviewed configuration; `UNSET` remains the initial value. Development tests use mocked HTTP.
 
-The proposed tastytrade settings, requiring member review, are:
-
-```json
-{
-  "kind": "LADDER",
-  "start": 1.95,
-  "decrement": 0.05,
-  "intervalSeconds": 5,
-  "floors": { "SPX": 1.40, "RUT": 1.35 }
-}
-```
-
-These are under `strategySettings.pricing`, never framework-wide defaults. Tradier's corresponding value is `{"kind":"MARKET"}`. `UNSET` is the safe initial value for either broker. After member activation, the live adapter submits the selected type to that member’s production account. Development tests use mocked HTTP.
-
-A ladder lowers the requested credit by one step only after current status, fills, authorization, quotes and preview are checked. Five seconds is a scheduling target. The provider's minimum refetch interval can slow replacements to 30 seconds or longer; it takes precedence over the target. Scheduling delays never justify several rushed replacements. At the floor, leave the remaining order until its approved cancellation deadline. A limit order can remain unfilled.
-
-Replacement lineage and remaining quantity are persisted before a mutation. Late fills still consume the original allocation. Unknown or ambiguous outcomes are reconciled and may require review; they never permit a blind retry. The live tastytrade adapter uses native PUT cancel/replace, retaining the original legs, quantity and wire correlation while persisting each new broker ID and parent link. It does not perform cancel-then-POST replacement. After any partial fill, live repricing stops: the remainder stays at the current price until filled or canceled. Synthetic tests also exercise remaining-quantity budgeting independently of this broker constraint.
+Order arguments and duplicate guards are persisted before submission. Late fills consume the original allocation. Unknown outcomes are reconciled without blindly repeating a submission. Monitor partial fills and cancel an unfilled remainder at the approved deadline; an acknowledgement is not a fill.
 
 ## Timing and contracts
 
 Use America/New_York dates and an explicit session calendar. Enter on the alert date for the next trading session's expiration; never catch up on expiration morning. A Friday/Monday or holiday gap can be valid. Require known early-close/DST behavior. API `generatedAt` is response generation time, not publication time; `expiresAt` does not extend the entry window.
 
-The member must choose entry-open, last-entry and unfilled-cancellation offsets relative to alert-day cash close. The hard cancellation deadline must follow or equal the entry cutoff. LIVE obtains cash-session dates and early closes from the selected broker calendar and checks listed contracts and fresh quotes. This adapter is restricted to regular-session Day routing, bounded by cash close plus 15 minutes (and tastytrade instrument stops-trading-at). Curb and GTH routing are not enabled. Confirm the intended window with the broker; no live timing defaults are chosen for the member. Fixture dates and times are simulation-only.
+The member must choose entry-open, last-entry and unfilled-cancellation offsets relative to alert-day cash close. The hard cancellation deadline must follow or equal the entry cutoff. LIVE obtains cash-session dates and early closes from the selected broker calendar and checks listed contracts and fresh quotes. This adapter is restricted to regular-session Day routing, bounded by cash close plus 15 minutes. Curb and GTH routing are not enabled. Confirm the intended window with the broker; no live timing defaults are chosen for the member. Fixture dates and times are simulation-only.
 
 Each condor has buy-to-open `putBuy`, sell-to-open `putSell`, sell-to-open `callSell`, buy-to-open `callBuy`, all with equal quantity and the exact expiry. Require positive ordered distinct strikes and broker-listed PM-settled SPXW/RUTW contracts. Do not synthesize live symbols, substitute AM products, choose another expiration, split legs, or change the supplied widths.
 
@@ -64,7 +45,7 @@ Each condor has buy-to-open `putBuy`, sell-to-open `putSell`, sell-to-open `call
 
 Require verified option permissions, exact instruments and tick rules, current valid bid/ask evidence, real-time quote entitlement and valid timestamps, buying power and existing positions/orders. Missing data blocks the full plan; zero/invented quotes are prohibited. Reserve combined buying power for both allocations and never shrink quantities automatically. Preview/dry-run must expose usable fee and margin evidence.
 
-For a credit limit, the modeled defined loss is `(maximum wing width − credit) × 100 × quantity + estimated fees`; ladder budgeting uses the floor. Broker margin is authoritative. For a market order, the simulation reserves full wing width plus fees as a conservative **model**, not a guaranteed maximum: unfavorable execution, including a net debit, can exceed it. A market order has no guaranteed credit floor; live preflight uses actual broker preview margin/fees and reserves the combined plan cost; a market fill still has no guaranteed credit or loss cap.
+Broker margin is authoritative. For a market order, the simulation reserves full wing width plus fees as a conservative **model**, not a guaranteed maximum: unfavorable execution, including a net debit, can exceed it. A market order has no guaranteed credit floor; live preflight uses actual broker preview margin/fees and reserves the combined plan cost; a market fill still has no guaranteed credit or loss cap.
 
 Pause prevents new entry/repricing but preserves broker reads and previously approved deadline cancellation. A new SKIP is not an exit command. Filled positions remain subject to the broker and expiration lifecycle. There is no automated take-profit, stop-loss, roll, breach strategy or discretionary exit. Time passing alone is not settlement evidence. Simulation reserves remain conservative. Live reserves are released only after expiration, stable terminal order evidence and two broker position reads at least five minutes apart confirming the exact legs are absent. This records position absence, not settlement cash or P&L.
 

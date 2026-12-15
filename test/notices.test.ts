@@ -56,15 +56,15 @@ for (const broker of ['tradier', 'tastytrade'] as const) test(`${broker} rejecti
     assert.equal(s.notices.items[0]!.details.requestedContracts, 8);
   } finally { h.store.close(); }
 });
-test('existing activation checks remain and do not generate broker-rejection notices', async () => {
+test('buying power is checked at entry, not activation, without generating a broker-rejection notice', async () => {
   const h = await liveHarness();
   try {
     h.setBuyingPower(0);
-    await assert.rejects(h.engine.prepareLive(), /ACTIVATION_PREFLIGHT_LIMIT/);
+    await h.activate(); await h.notify(); h.advance(); await h.engine.runDue(30);
     const s = await h.engine.snapshot();
     assert.equal(s.notices.items.length, 0);
-    assert.equal(s.config.liveEnabled, false); assert.equal(s.config.paused, true);
-    assert.equal(await h.store.atomic(tx => tx.get('liveProposal')), undefined);
+    assert.equal(s.config.liveEnabled, true); assert.equal(s.config.paused, false);
+    assert.equal((s.diagnostic as { code: string }).code, 'COMBINED_BUYING_POWER');
     assert.equal(h.orders.size, 0);
   } finally { h.store.close(); }
 });

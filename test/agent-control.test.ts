@@ -160,6 +160,20 @@ test('MCP negotiates tools and notifications; it exposes no arbitrary orders or 
   } finally { h.store.close(); }
 });
 
+test('read-only phone agents can page alert history but cannot inject settings into that read', async () => {
+  const h = await fixture('bot:read');
+  try {
+    const before = await h.engine.config();
+    const read = await h.call('tradebot_alert_history', { after: 0, limit: 1 });
+    assert.equal(read.result.isError, undefined);
+    const page = JSON.parse(read.result.content[0]!.text);
+    assert.equal(page.items.length, 1); assert.equal(page.retention, 'NO_AUTOMATIC_EXPIRY');
+    assert.equal((await h.call('tradebot_alert_history', { limit: 101 })).result.isError, true);
+    assert.equal((await h.call('tradebot_alert_history', { liveEnabled: true })).result.isError, true);
+    assert.deepEqual(await h.engine.config(), before);
+  } finally { h.store.close(); }
+});
+
 test('settings need private owner review, one atomic approval, and preserve configuration/activation guards', async () => {
   const h = await fixture();
   try {

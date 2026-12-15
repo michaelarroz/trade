@@ -19,8 +19,8 @@ export class LocalStore implements Store {
         },
         put: async (k, v) => { this.db.prepare('INSERT INTO kv VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, JSON.stringify(v)); },
         delete: async k => { this.db.prepare('DELETE FROM kv WHERE key=?').run(k); },
-        list: async <V>({ prefix }: { prefix: string }) => new Map(this.db.prepare(
-          'SELECT key,value FROM kv WHERE substr(key,1,?)=? ORDER BY key').all(prefix.length, prefix)
+        list: async <V>({ prefix, startAfter = '', limit = -1 }: { prefix: string; startAfter?: string; limit?: number }) => new Map(this.db.prepare(
+          'SELECT key,value FROM kv WHERE key>=? AND key<? AND key>? ORDER BY key LIMIT ?').all(prefix, prefix + '\uffff', startAfter, limit)
           .map(r => [String(r.key), JSON.parse(String(r.value)) as V])),
       };
       try { const r = await fn(tx); this.db.exec('COMMIT'); return r; }

@@ -1,6 +1,6 @@
 # One private setup window
 
-For a new member connecting both a broker and an alert feed, use one local window. The setup agent starts `npm run cli -- connection-setup tradier` (or `tastytrade`) in the existing installation and opens the returned local URL on the same computer. Do not ask the member to open multiple credential pages. The public website and hosted runtime do not receive this form.
+For a new member connecting both a broker and an alert feed, use one local window. The setup agent starts `npm run cli -- connection-setup tradier` in the existing installation and opens the returned local URL on the same computer. Do not ask the member to open multiple credential pages. The public website and hosted runtime do not receive this form.
 
 The member sees their broker's masked credential fields first. After they click **Save and wait for agent**, the same window shows **Saved. Wait for your agent.** There is no Next button. Tell them to keep the window open and not proceed until instructed. Do not inspect or screenshot a populated form.
 

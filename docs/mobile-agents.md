@@ -4,6 +4,8 @@ After initial installation, a compatible connected agent can manage routine bot 
 
 This is independent open-source software, not financial advice. You choose and approve your accounts, settings and trading decisions, and remain responsible for execution and position sizing. Connecting an agent permits its provider to receive tool results such as masked account details, settings and recorded trades. The public instructions website receives none of this information. Broker keys and the separate private owner key are never returned by agent tools.
 
+Approved phone changes are saved directly in your Cloudflare installation. They do not need your laptop to be open or a local file to be synchronized. Your agent should read back the hosted settings after a change. Software upgrades still require a setup agent with deployment access, and must reach the running Worker before being described as complete.
+
 ## What you can manage
 
 | Ask your connected agent | What happens |
@@ -13,7 +15,7 @@ This is independent open-source software, not financial advice. You choose and a
 | “Pause new entries.” | Pauses new entries. Working-order recovery and deadline cancellation continue; filled positions stay open. |
 | “Disable live trading.” | Revokes activation and pauses. This does not liquidate positions or cancel all working orders. |
 | “Prepare these quantities, timing or pricing for my review.” | Creates an expiring private review link; nothing changes until you review and approve. |
-| “Prepare to resume / activate.” | Requires your review. Live activation still requires current preflight, baseline and signed webhook checks. |
+| “Prepare to resume / activate.” | Requires your review. The final setup review enables live trading after connection, baseline and signed webhook checks; markets need not be open. |
 | “Prepare cancellation of this bot-owned intent.” | Requires your review. A queued cancellation is not a confirmed cancellation or a position close. |
 | “Disconnect this agent.” | Revokes this connection only. It does not pause trading. |
 
@@ -62,7 +64,7 @@ On December 11, 2026, a separate owner-approved Cloudflare Free test installatio
 
 ## Approving a change on your phone
 
-Your agent returns a link on your own bot’s domain. It contains an opaque proposal ID, not a credential. The first page asks you to sign in privately; it does not reveal configuration. Then it shows the exact current and proposed settings, configuration revision, and activation preflight when applicable. You explicitly approve the change yourself. Your agent must never enter the owner key or click approval on your behalf.
+Your agent returns a link on your own bot’s domain. It contains an opaque proposal ID, not a credential. The first page asks you to sign in privately; it does not reveal configuration. Then it shows the exact current and proposed settings, configuration revision, and setup connection checks when applicable. You explicitly approve the change yourself. Your agent must never enter the owner key or click approval on your behalf.
 
 Review sessions use Secure, HttpOnly, SameSite cookies and same-origin form checks. Proposals expire after ten minutes and are single-use. A different configuration revision, expired proposal or disconnected agent blocks approval. Settings changes pause trading and revoke live activation; they apply only to future unclaimed intents. Existing positions and frozen allocations are preserved.
 

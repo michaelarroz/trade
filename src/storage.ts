@@ -4,7 +4,7 @@ export interface Tx {
   get<T>(key: string): Promise<T | undefined>;
   put<T>(key: string, value: T): Promise<void>;
   delete(key: string): Promise<unknown>;
-  list<T>(options: { prefix: string }): Promise<Map<string, T>>;
+  list<T>(options: { prefix: string; startAfter?: string; limit?: number }): Promise<Map<string, T>>;
   setAlarm?(at: number): Promise<void>;
   deleteAlarm?(): Promise<void>;
 }

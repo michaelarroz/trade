@@ -5,8 +5,10 @@ import { readBounded, verifyWebhook, digest } from './providers/alert-api.js';
 import { strategyRegistry } from './strategies/registry.js';
 import { backup, restore } from './runtime/archive.js';
 import { handleAgentRequest, isAgentPath, type AgentSecrets } from './agent/http.js';
+import { historyPage, historyQuery } from './alert-history.js';
 
 export const commandSchema = z.discriminatedUnion('command', [
+  historyQuery.extend({ command: z.literal('alert-history') }),
   z.object({ command: z.enum(['status', 'diagnostics', 'latest-alerts', 'working-orders', 'fills', 'export', 'strategies',
     'backup', 'prepare-live', 'deactivate-live', 'provider-check', 'calendar-check', 'baseline', 'recover', 'pause', 'resume', 'upgrade', 'uninstall']) }).strict(),
   z.object({ command: z.literal('restore'), archive: z.unknown(), confirm: z.literal('RESTORE INTO EMPTY INSTALLATION') }).strict(),
@@ -28,6 +30,7 @@ export function readiness(config?: Config) {
 }
 export async function control(engine: Coordinator, raw: unknown, controlToken = ''): Promise<unknown> {
   const command = commandSchema.parse(raw);
+  if (command.command === 'alert-history') return engine.store.atomic(tx => historyPage(tx, { after: command.after, limit: command.limit }));
   if (command.command === 'backup') return backup(engine.store, controlToken);
   if (command.command === 'restore') return restore(engine.store, controlToken, command.archive);
   if (command.command === 'calendar-check') return engine.checkCalendar();

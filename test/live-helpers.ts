@@ -106,6 +106,6 @@ export async function liveHarness(broker: Config['broker'] = 'tradier', index: I
   const advance = (ms = 30000) => { now += ms; };
   return { store, engine, config, http, secrets, orders, calls, activate, notify, advance, now: () => now,
     setLoseSubmit: () => { loseSubmit = true; }, setLoseReplace: () => { loseReplace = true; }, setHideOrders: (v: boolean) => { hideOrders = v; },
-    setQuoteOffset: (v: number) => { quoteOffset = v; }, setBuyingPower: (v: number) => { buyingPower = v; },
+    setSnapshot: (v: Snapshot) => { current = v; }, setQuoteOffset: (v: number) => { quoteOffset = v; }, setBuyingPower: (v: number) => { buyingPower = v; },
     setRejectSubmit: (v: boolean) => { rejectSubmit = v; }, setRejectReplace: (v: boolean) => { rejectReplace = v; } };
 }

@@ -2,7 +2,7 @@
 
 This guide is for your own agent and your own installation. Read [the disclaimer](../DISCLAIMER.md). This independent MIT project is not operated or endorsed by any strategy provider or broker. Its contributors are not financial advisers. You choose and control your account, settings, hosting and activation.
 
-Live routing exists in the code. Development tests use mocked broker responses; they cannot establish your account's permissions, quote entitlement, actual fills or hosting reliability. The setup checks below run against your own authorized integrations before activation. A successful preview does not guarantee a fill.
+Current member setup supports Tradier only. Live routing exists in the code. Development tests use mocked broker responses; they cannot establish your account's permissions, quote entitlement, actual fills or hosting reliability. The setup checks below run against your own authorized integrations before activation. A successful preview does not guarantee a fill.
 
 Both an authenticated alert API and a signed webhook are required for member automated trading. Additional strategies need both connections and a tested adapter; API-only, webhook-only and natural-language-only live setup are not supported.
 
@@ -14,11 +14,11 @@ Guide the member through broker connection and account selection, then their str
 
 After any successful installation, hosting or phone check, resume the next incomplete step rather than ending setup:
 
-1. **Broker.** If unknown, ask: “Which broker will you connect: Tradier or tastytrade?” If Tradier is already selected, guide the member to its regular API Access page and private credential entry. Preserve existing keys; do not regenerate a key used by another app. Check the connection read-only and show masked accounts. Ask explicitly which account to use, even if only one is returned. Do not submit orders to test connectivity.
+1. **Broker.** Explain that this release uses Tradier, then guide the member to its regular API Access page and private credential entry. Preserve existing keys; do not regenerate a key used by another app. Check the connection read-only and show masked accounts. Ask explicitly which account to use, even if only one is returned. Do not submit orders to test connectivity.
 2. **Strategy API.** Once the account is confirmed, ask which authorized alert service they will connect, if not already known. Explain that the API retrieves alert details and the signed webhook notifies the bot when an alert arrives. Obtain the actual HTTPS API origin and key through private entry, one step at a time; verify the supported contract and adapter. Never request keys in chat or invent a provider address.
 3. **Signed webhook.** Prepare the member's own receiver, obtain any outstanding hosting approval and deploy it. Inspect existing callback registration before making changes. Explain and obtain registration/replacement approval, save signing credentials privately, and complete the signed challenge and test. A key alone does not complete this connection. Keep trading off and continue to settings, baseline and preflight checks.
 
-For example, after a phone check with no broker configured: “Your phone connection works. Trading is still off. Which broker will you connect: Tradier or tastytrade?” After a broker account is confirmed: “Your broker connection is verified and trading is still off. Which alert service will you connect?” Ask the next unanswered question if either choice is already known.
+For example, after a phone check with no broker configured: “Your phone connection works. Trading is still off. Please enter your Tradier API token in the private setup window.” After a broker account is confirmed: “Your broker connection is verified and trading is still off. Which alert service will you connect?” Ask the next unanswered question if either choice is already known.
 
 The connected phone agent does not have credential-entry or deployment tools. The setup agent with private terminal access performs these steps; do not ask a member to paste keys into their phone chat. If resuming an explicitly isolated development test, inspect its approved purpose before changing hosted credentials or configuration. Do not silently convert it, reset its ledger, or repeat signup and installation. Prepare any proposed transition separately for the owner's review; otherwise leave the test isolated and follow this normal guide for the member installation.
 
@@ -48,33 +48,30 @@ The agent should prepare one plain-language settings review from the authenticat
 npm run cli -- select-broker tradier production YOUR_ACCOUNT_ID
 ```
 
-For tastytrade, replace `tradier` with `tastytrade`. Account selection edits the local draft only. Setup already uses LIVE production mode. The running service remains inactive until explicit activation.
+Account selection edits the local draft only. Setup already uses LIVE production mode. The running service remains inactive until explicit activation.
 
-Review `.local/config.json` against `config.schema.json` and [the strategy guide](overnight-options.md). Keep `paused=true` and `liveEnabled=false` while configuring. Choose SPX/RUT base quantities; matching-day eligibility can halve both allocations. Tradier's Overnight Options pricing is `{"kind":"MARKET"}`. tastytrade uses the proposed 1.95 start, 0.05 decrement, 5-second scheduling target, and SPX 1.40 / RUT 1.35 floors, subject to your review.
+Review `.local/config.json` against `config.schema.json` and [the strategy guide](overnight-options.md). Keep `paused=true` and `liveEnabled=false` while configuring. Choose SPX/RUT base quantities; matching-day eligibility can halve both allocations. Tradier's Overnight Options pricing is `{"kind":"MARKET"}`.
 
 The consolidated proposal must include entry-open, last-entry and cancellation offsets relative to cash close. The setup agent validates these values against the installed schema and broker policy before presenting the review. This release routes regular-session Day orders only. The cancellation offset must be at most 15 minutes after cash close; the entry cutoff must be earlier than or equal to cancellation. It does not enable Curb or overnight-session routing. The agent checks broker support for the intended window. Real-time quote checks and previews continue before entry/repricing.
 
-For market orders, the modeled wing-width risk estimate is not a guaranteed loss cap or credit floor. For tastytrade, a partial fill stops further repricing; the remaining order stays at its current limit until filled or canceled at the approved deadline. Neither broker has an automatic early-exit strategy here.
+For market orders, the modeled wing-width risk estimate is not a guaranteed loss cap or credit floor. Unfilled remainders are monitored and canceled at the approved deadline. There is no automatic early-exit strategy here.
 
 ## 3. Enter credentials privately
 
 For both connections, prefer [one private setup window](private-setup.md). The member saves each step and waits for the agent; the agent checks it before opening the next step in the same tab. No new credential window is needed between broker and provider.
 
-Obtain the HTTPS API origin and your individual API key privately from your chosen alert provider. Its API and signed webhook must implement [the supported contract](provider-contract.md). No provider address is built into the code. It gives alert and webhook access; it does not provide broker credentials or bot configuration instructions. This repository supplies the instructions.
+Obtain the HTTPS API origin and your individual API key privately from your chosen alert provider. Its API and signed webhook must implement [the supported contract](provider-contract.md). No provider address is built into the code. It gives alert and webhook access and may supply a validated configuration proposal. It does not provide broker credentials or authority to change settings. This repository supplies the trusted agent instructions.
 
 If your provider offers a complete private connection block, your local setup agent can open the one-paste window with `npm run cli -- provider-import`; follow [provider handoff](provider-handoff.md). Paste the block only in that private local window. This saves the origin and key together and does not upload or activate anything.
 
 Otherwise, use private terminal prompts:
 
-Broker credentials can also use a local private window: the setup agent runs `npm run cli -- broker-import tradier` or `npm run cli -- broker-import tastytrade` and opens the returned address on the same computer. The member fills it privately; the agent reads only the success result. See [broker setup](brokers.md). Hosted secret upload and account selection remain separate steps.
+Broker credentials can also use a local private window: the setup agent runs `npm run cli -- broker-import tradier` and opens the returned address on the same computer. The member fills it privately; the agent reads only the success result. See [broker setup](brokers.md). Hosted secret upload and account selection remain separate steps.
 
 ```sh
 npm run cli -- secret TRADE_ALERT_API_ORIGIN
 npm run cli -- secret TRADE_ALERT_API_KEY
 npm run cli -- secret TRADIER_ACCESS_TOKEN
-# For tastytrade instead of the Tradier token:
-npm run cli -- secret TASTYTRADE_CLIENT_SECRET
-npm run cli -- secret TASTYTRADE_REFRESH_TOKEN
 npm run cli -- connections
 ```
 
@@ -129,7 +126,7 @@ npm run cli -- configure .local/config.json
 npm run cli -- prepare-live
 ```
 
-`prepare-live` requires the baseline and signed test. It checks a current matching alert pair, broker session dates, exact PM contracts, quotes, permissions through preview, buying power and fees. It must run during your configured prior-day entry window with current listed contracts and quotes. Outside that window it will block; complete the other setup in advance and return during the approved session. A SKIP is never overridden, even when its contracts can be previewed.
+`prepare-live` is an internal setup check, not a separate member task. It verifies complete reviewed settings, the baseline and signed webhook test, and current broker/account and alert API access. It can run outside trading hours, on holidays, or with no eligible alerts. It does not require a matching trade pair, open session, quotes or order previews. The final setup review explicitly says that confirming will enable real automatic trading. Once the member confirms, complete activation immediately as part of setup rather than asking them to return to enable it later. Calendar, eligibility, expiry, exact contracts, quotes, margin/fee previews and duplicate guards are evaluated when each actual trade is considered. A SKIP or an old baseline alert is never converted into a new trade by activation.
 
 The command returns a proposal ID, configuration revision, preview results and a 10-minute approval deadline. It submits no real order. The agent must show this result, verified broker/API/webhook connections and the full configuration to you in one final review. Your explicit “Enable live trading” confirmation for that account/configuration is the activation decision; do not add another simulation step or ask for the same approval again:
 
@@ -139,7 +136,7 @@ npm run cli -- status
 npm run cli -- diagnostics
 ```
 
-This is the step that enables real money-moving actions. It resumes eligible future entries and the approved ladder/cancellation behavior. An expired proposal, changed configuration, missing grant or incorrect confirmation blocks activation. Every actual submission still needs fresh provider authorization and broker preflight. Activation is not a promise that a trade will occur or fill.
+This is the step that enables real money-moving actions. It resumes eligible future entries and approved deadline cancellation. An expired proposal, changed configuration, missing grant or incorrect confirmation blocks activation. Every actual submission still needs fresh provider authorization and broker preflight. Activation is not a promise that a trade will occur or fill.
 
 Save an encrypted state backup to a private file:
 
@@ -147,13 +144,13 @@ Save an encrypted state backup to a private file:
 npm run cli -- backup .local/state-backup.json
 ```
 
-Keep your CONTROL_TOKEN separately in secure private storage; restoring the archive requires that same token. Also preserve your own original API/OAuth credentials. Follow [operations.md](operations.md) for monitoring and recovery.
+Keep your CONTROL_TOKEN separately in secure private storage; restoring the archive requires that same token. Also preserve your own original API credentials. Follow [operations.md](operations.md) for monitoring and recovery.
 
 ## 6. Operate
 
-Use `status`, `diagnostics`, `working-orders` and `fills`. `pause` stops entries/repricing while existing-order reconciliation and approved deadline cancellation continue. `deactivate-live` also revokes activation. Neither closes filled positions. Changing quantities through the CLI pauses and deactivates LIVE mode; review and activate the new configuration before new entries. Broker/account changes are refused while unresolved orders or unclosed live positions remain.
+Use `status`, `diagnostics`, `working-orders`, `fills` and paginated `alert-history`. Read persistent notices as part of each status review. Full observed feed versions and notification outcomes, including SKIP, remain in the hosted database without automatic expiry; the short-lived processing cache is separate. `pause` stops entries/repricing while existing-order reconciliation and approved deadline cancellation continue. `deactivate-live` also revokes activation. Neither closes filled positions. Changing quantities through the CLI pauses and deactivates LIVE mode; review and activate the new configuration before new entries. Broker/account changes are refused while unresolved orders or unclosed live positions remain.
 
-Credential changes revoke activation and require a fresh baseline and signed test. A tastytrade refresh-token rotation is encrypted in durable storage automatically. Do not reset state or switch accounts to escape UNKNOWN orders. Use `recover`, preserve all order IDs, and follow the broker-specific recovery instructions.
+Credential changes revoke activation and require a fresh baseline and signed test. Do not reset state or switch accounts to escape UNKNOWN orders. Use `recover`, preserve all order IDs, and follow the broker-specific recovery instructions.
 
 ## Optional phone agent connection
 

@@ -2,6 +2,12 @@
 
 Start with `status`, `diagnostics`, `working-orders` and `fills`. Each fill explicitly identifies whether it is simulated; live reports use broker execution quantities/prices. Missing prices remain null. `latest-alerts` is a saved display snapshot, never current authorization for an order. `connections` checks the draft broker configuration read-only; it cannot enable trading.
 
+## Cloudflare is the running installation
+
+Members need no Git/GitHub account or AWS Amplify deployment. Their agent obtains verified software from the public instructions API; repository and instructions-site publishing belong to the maintainer. For a hosted bot, settings, trading records, alert handling and background timers live in the member's Cloudflare account. The member's laptop and chat may be closed. A local configuration edit or Git push does not update that installation.
+
+Apply member-approved settings through the authenticated hosted API or private phone review, then read back the saved revision and values. No Worker redeployment is needed for a settings-only change. For authorized code changes, follow the upgrade checks below, deploy to the existing Worker without changing its storage identity or overwriting its secrets, and verify the running behavior and activation state. Read current hosted state first; local drafts can be stale. Report incomplete deployment or verification rather than calling local work complete. The publisher website remains a separate instructions-only deployment.
+
 ## Release 0.3 compatibility boundary
 
 This release uses configuration/storage revision 2 and neutral strategy/provider identities. It does not migrate revision-1 installations. The runtime refuses older configurations, storage schemas, saved intents and guard namespaces rather than abandoning their duplicate protection. Backups retain their original identities; legacy backups cannot be restored into this version.
@@ -16,11 +22,23 @@ For a bot-owned order cancellation, display the order first and use its opaque i
 
 After an outage run `recover`. It queues one latest authorized snapshot fetch and saved-order reconciliation. Run the local server for local tasks to execute; a deployed Worker uses durable alarms. An existing baseline and saved guards must be preserved. Never repair recovery by deleting guards, resetting the database, changing accounts or resubmitting an unknown order.
 
-`UNKNOWN`/`SUBMITTING` means the outcome may already exist at the broker. Reconcile the complete relevant order history and live orders, all replacement IDs, actual fills and positions. Match stable client correlation, exact quantities/legs and timestamps. Immediate absence is not proof of no order. After bounded unsuccessful reads this build leaves the intent blocked for review. No CLI override can force resubmission. Known broker IDs are recovered directly. tastytrade also searches date-bounded paginated history and replacement parent IDs. Tradier’s list endpoint covers the current market session; a lost ID not found before that session ends can remain UNKNOWN and require broker-assisted review. Absence from that endpoint is never treated as proof of no execution.
+`UNKNOWN`/`SUBMITTING` means the outcome may already exist at the broker. Reconcile the complete relevant order history and live orders, all replacement IDs, actual fills and positions. Match stable client correlation, exact quantities/legs and timestamps. Immediate absence is not proof of no order. After bounded unsuccessful reads this build leaves the intent blocked for review. No CLI override can force resubmission. Known broker IDs are recovered directly. Tradier’s list endpoint covers the current market session; a lost ID not found before that session ends can remain UNKNOWN and require broker-assisted review. Absence from that endpoint is never treated as proof of no execution.
 
 Dead signal work retains a reason. New authenticated notifications can cause a new current-state evaluation, but existing guards still apply. An expiration-day replay must never open an entry. A delayed counterpart may be retried within its entry window; unresolved data is not SKIP.
 
-## Diagnostic guide
+When the latest-state feed is missing a counterpart or still shows different session dates, pending signal work fetches again at the allowed interval without needing another notification. Retries remain bounded by the verified session's entry deadline and the task's one-hour lifetime. They never make stale data eligible, extend the entry window, bypass baseline/source guards, or turn SKIP into TRADE. Receipts retain the last evaluated alert dates, actions and expected session for diagnosis; historical receipts created before this feature do not contain that evidence.
+
+## Permanent alert history
+
+The member's Cloudflare SQLite database retains incoming `trade_alert.updated` notifications and their processing results, including SKIP, failed and paused processing, without automatic expiry. Every distinct full alert-feed data version observed through a successful authenticated fetch is also retained. Repeated polls with identical data share one snapshot record; notification metadata is retained even if the subsequent API fetch fails. The feed is latest-state, so versions that the provider never returned to this bot cannot be reconstructed.
+
+`alert-history [AFTER_CURSOR] [LIMIT]` reads up to 100 entries per request through the authenticated CLI. The read-only phone tool `tradebot_alert_history` accepts `after` and `limit`; use `nextCursor` while `hasMore` is true. Existing clients may need to refresh their tool catalog. This is historical evidence, never an instruction to replay or trade. Ordinary status returns counts rather than loading all historical rows.
+
+Upgrades add the receipts and latest full snapshot still present, labeled `retainedOnUpgrade`. Missing older full versions stay missing. Working receipts still use a seven-day cache and a 10,000 active-cache admission limit; pruning this cache does not delete permanent history, notification deduplication identities, or trade guards. No history-expiry job or automatic paid-plan enrollment is configured. Storage remains subject to the member's [Cloudflare limits](https://developers.cloudflare.com/durable-objects/platform/limits/).
+
+Encrypted full-state backups include the history and its indexes. The existing 2 MiB online-backup limit still applies and fails explicitly without truncation or deleting cloud records; larger databases require a platform/offline backup procedure. Paginated history reads remain available for archive export but are not a replacement for a complete restorable trading ledger.
+
+## Diagnostic codes
 
 | Code | Meaning and action |
 |---|---|
@@ -46,7 +64,7 @@ Dead signal work retains a reason. New authenticated notifications can cause a n
 
 Use `upgrade` for current storage/configuration versions. It is guidance, not an automatic download or deployment. Before updating, pause, reconcile pending work and export a redacted status report. Make a complete private durable-state backup; the redacted export is not restorable state. For local SQLite, stop the service and back up the entire `.local` directory securely, including WAL files if present, retaining permissions. It contains secrets and must not enter Git or chat.
 
-Keep the existing Durable Object namespace and object name. Do not recreate them under a new deployment name to bypass history. The current storage schema is version 1 and unsupported Worker storage versions fail closed. Future migrations must preserve source/expiration guards, baselines, intents, replacement chains and tasks, and be tested against a backup before rollout. A migration is not permission to replay alerts. Use the encrypted backup/restore commands below. Prove an actual hosted restore drill for your deployment before relying on unattended operation.
+Keep the existing Durable Object namespace and object name. Do not recreate them under a new deployment name to bypass history. The current storage/configuration schema is revision 2 and unsupported Worker storage versions fail closed. Future migrations must preserve source/expiration guards, baselines, intents, replacement chains and tasks, and be tested against a backup before rollout. A migration is not permission to replay alerts. Use the encrypted backup/restore commands below. Prove an actual hosted restore drill for your deployment before relying on unattended operation.
 
 Pin a reviewed Git revision, run `npm ci`, `npm run validate`, `npm run test:runtime`, and `npm run deploy:check`. Review changed dependencies and config schema. Deployment and paid plans require separate member instruction. Resume only after the readiness report remains accurate.
 
@@ -62,7 +80,7 @@ Export and retain the private complete database/guards for possible reinstalls. 
 
 ## Encrypted full-state backups
 
-`npm run cli -- backup .local/state-backup.json` writes a mode-0600 encrypted archive and never prints its contents. It includes immutable intents, dispatch IDs, source/expiration guards and pending deadlines. The control token encrypts it; preserve that token separately, along with your original provider/broker credentials. OAuth refresh rotations and live grants are not exported. If the original tastytrade refresh token has been superseded, obtain a fresh authorized grant before restoring broker access; an old token in a backup may no longer work. The current online backup cap is 2 MiB of plaintext ledger; larger installations require an offline/platform backup procedure.
+`npm run cli -- backup .local/state-backup.json` writes a mode-0600 encrypted archive and never prints its contents. It includes immutable intents, dispatch IDs, source/expiration guards and pending deadlines. The control token encrypts it; preserve that token separately, along with your original provider/broker credentials. OAuth refresh rotations and live grants are not exported. The current online backup cap is 2 MiB of plaintext ledger; larger installations require an offline/platform backup procedure.
 
 For a disaster restore, first stop the old installation so two receivers cannot operate simultaneously. Set up an empty replacement with the same control token and your own valid credentials. After explicit approval, run `npm run cli -- restore .local/state-backup.json --confirm`. It refuses to overwrite any existing ledger. Restore pauses/deactivates new execution, retains guards and restores pending tasks, including previously approved deadline cancellations. Verify the callback/test, baseline current alerts, inspect all existing orders and run recover before preparing a new live activation. A signature/key mismatch or missing guard blocks restoration. Keep the old archive intact.
 

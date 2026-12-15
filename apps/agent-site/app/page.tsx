@@ -57,17 +57,17 @@ export default async function Home() {
       </section>
 
       <section className="section wrap" id="start">
-        <div className="section-heading"><h2>Set up your bot.<br /><span>One step at a time.</span></h2><p>Start a conversation with your coding agent. It handles the technical work and asks for your decisions along the way.</p><a className="document-link" href="/guides/member-agent-prompt.txt">Open the setup prompt <Arrow diagonal /></a></div>
+        <div className="section-heading"><h2>Set up your bot.<br /><span>One step at a time.</span></h2><p>Start a conversation with your coding agent. It handles the technical work and asks for your decisions along the way.</p><a className="document-link" href="/guides/member-start.md">What setup involves <Arrow diagonal /></a></div>
         <div className="section-body">
           <SetupPrompt source={setupPrompt} />
           <div className="before-start"><h3>What you’ll need</h3><p>A coding agent with file and terminal access, your own hosting account, a supported broker account, and an alert provider with <strong>both an authenticated API and a signed webhook.</strong> Enter credentials privately in your installation—never in chat.</p></div>
           <ol className="steps">
             <li><h3>Give your agent the instructions</h3><p>Use the copy button above, then paste into your coding agent. The published site includes its address automatically. It creates a dedicated folder and verifies the download. No sidebar organization is required.</p></li>
             <li><h3>Set up your permanent bot</h3><p>Your agent sets up your live bot and runs internal checks with trading off. Once your connections and settings are verified, your confirmation enables real trading in this same installation. No separate simulation setup is required.</p></li>
-            <li><h3>Connect your broker and alert source</h3><p>Your agent guides private broker credential entry and asks you to select your account. Next, connect your strategy’s API and signed webhook. Your agent checks compatibility; you choose quantities, timing and pricing.</p></li>
+            <li><h3>Connect your broker and alert source</h3><p>Your agent guides private Tradier credential entry and asks you to select your account. Next, connect your strategy’s API and signed webhook. Your agent checks compatibility; you choose quantities, timing and pricing.</p></li>
             <li><h3>Deploy in your own account</h3><p>Create a Cloudflare account and authorize access. Your agent prepares the hosting and database, presents the plan for approval, then deploys and verifies it. You provide private credentials and approve your settings.</p></li>
             <li><h3>Connect ChatGPT or Claude</h3><p>Your setup agent helps connect your preferred AI agent to your bot. Test status and pause from your phone while trading is off. Use that conversation for routine checks and controls after setup.</p></li>
-            <li><h3>Review, then activate</h3><p>Check the verified webhook connection, exact settings and broker previews. Only you authorize live activation. Ask your agent to review bot activity and confirm orders, fills and positions directly with your broker.</p></li>
+            <li><h3>Review, then activate</h3><p>Review your verified connections and exact settings. Your final setup confirmation enables live trading—no separate activation task or wait for market hours. Ask your agent to review bot activity and confirm orders, fills and positions directly with your broker.</p></li>
           </ol>
         </div>
       </section>
@@ -86,7 +86,7 @@ export default async function Home() {
       <section className="section wrap" id="strategies">
         <div className="section-heading"><h2>Your strategy.<br /><span>Your connections.</span></h2><p>Choose the alert source at your own discretion. This project does not recommend or endorse a strategy provider.</p></div>
         <div className="section-body">
-          <p><strong>Currently live-capable: Overnight Options.</strong> Tradier uses market orders; tastytrade uses stepped limit orders (ladder execution). Other live strategies require their own tested integration.</p>
+          <p><strong>Currently live-capable: Overnight Options.</strong> Tradier is the supported broker, using four-leg market orders. Connect your own compatible external alert API and signed webhook. Other live strategies require their own tested integration.</p>
           <div className="connection-row"><h3>A webhook starts the workflow.</h3><p>Your alert source sends a signed notification to your installation. The runtime checks authentication, expiration and duplicate protection.</p></div>
           <div className="connection-row"><h3>The API supplies the details.</h3><p>Your runtime requests the current alert through the provider’s authenticated API, validates it and applies your settings. Persistent timers handle pending work. Your chat does not need to stay open.</p></div>
           <p className="compatibility">Every strategy needs <strong>both connections</strong>, plus a compatible, tested adapter and execution policy. An API or webhook alone does not make a provider supported.</p>

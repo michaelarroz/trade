@@ -30,7 +30,56 @@ test('missing counterpart can arrive later; exhausted pair work remains dead-let
   h.setSnapshot(snapshot()); h.advance(); await h.engine.runDue(); assert.equal((await h.engine.snapshot()).intents.length, 2); h.store.close();
   const j = await harness(); j.setSnapshot(incomplete); await signal(j);
   for (let n = 0; n < 6; n++) { j.advance(); await j.engine.runDue(); }
+  assert.equal((await j.engine.snapshot()).deadLetters.length, 0);
+  j.advance(20 * 60000); await j.engine.runDue();
   assert.equal((await j.engine.snapshot()).intents.length, 0); assert.equal((await j.engine.snapshot()).deadLetters.length, 1); j.store.close();
+});
+test('previous-session feed waits durably for rollover without a second notification', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'uta-rollover-')); const path = join(dir, 'state.sqlite');
+  const h = await harness(path);
+  const old = snapshot();
+  for (const r of old.data) Object.assign(r.alert!, { alertDate: '2026-11-30', expirationDate: '2026-12-01', expiresAt: '2026-12-01T21:00:00Z' });
+  h.setSnapshot(old); await signal(h);
+  let s = await h.engine.snapshot();
+  assert.equal(s.intents.length, 0); assert.equal(s.deadLetters.length, 0);
+  assert.equal(s.receipts.find(r => r.body.id === 'signal')!.status, 'PENDING');
+  assert.equal(s.receipts.find(r => r.body.id === 'signal')!.evaluation!.alerts[0]!.alert!.alertDate, '2026-11-30');
+  assert.equal(s.tasks[0]!.at, h.now() + 30000);
+  h.store.close();
+  const store = new LocalStore(path);
+  try {
+    const broker = new SimulationBroker(store);
+    const engine = new Coordinator(store, new AlertApiProvider(store, 'simulation-provider-fixture', 'https://alerts.example.com', h.http), broker, calendar, h.now);
+    const mixed = snapshot(); mixed.data[1] = old.data[1]!; h.setSnapshot(mixed);
+    for (let n = 0; n < 7; n++) { h.advance(); await engine.runDue(); }
+    s = await engine.snapshot(); assert.equal(s.intents.length, 0); assert.equal(s.deadLetters.length, 0);
+    h.setSnapshot(snapshot()); h.advance(); await engine.runDue();
+    s = await engine.snapshot(); assert.deepEqual(s.intents.map(i => i.order.quantity), [4, 4]);
+    assert.equal(s.receipts.find(r => r.body.id === 'signal')!.status, 'DONE');
+    h.advance(); await engine.runDue(); h.advance(); await engine.runDue();
+    assert.equal(await store.atomic(async tx => (await tx.list({ prefix: 'simorder:' })).size), 2);
+    assert.deepEqual(await engine.receive(notification('signal'), 'fixture'), { duplicate: true });
+    assert.equal((await engine.snapshot()).intents.length, 2);
+  } finally { store.close(); await rm(dir, { recursive: true, force: true }); }
+});
+test('rollover retries preserve SKIP, baseline guards and the entry deadline', async () => {
+  for (const outcome of ['skip', 'baseline', 'deadline', 'unresolved'] as const) {
+    const h = await harness();
+    try {
+      if (outcome === 'baseline') { await h.engine.baseline(); h.advance(); }
+      const old = snapshot();
+      for (const r of old.data) Object.assign(r.alert!, { alertDate: '2026-11-30', expirationDate: '2026-12-01' });
+      h.setSnapshot(old); await signal(h);
+      const current = snapshot(); if (outcome === 'skip') current.data.forEach(r => { r.alert!.action = 'SKIP'; });
+      if (outcome !== 'unresolved') h.setSnapshot(current);
+      h.advance(outcome === 'deadline' || outcome === 'unresolved' ? 20 * 60000 : 30000); await h.engine.runDue();
+      const s = await h.engine.snapshot(); assert.equal(s.intents.length, 0); assert.equal(s.tasks.length, 0);
+      assert.equal(await h.store.atomic(async tx => (await tx.list({ prefix: 'simorder:' })).size), 0);
+      assert.equal(s.receipts.find(r => r.body.id === 'signal')!.status, outcome === 'skip' ? 'DONE' : 'DEAD');
+      if (outcome === 'deadline' || outcome === 'unresolved') assert.equal(s.receipts.find(r => r.body.id === 'signal')!.reason, 'ENTRY_DEADLINE');
+      if (outcome === 'baseline') assert.equal(s.receipts.find(r => r.body.id === 'signal')!.reason, 'TRADE_ALREADY_CONSUMED');
+    } finally { h.store.close(); }
+  }
 });
 test('baseline consumes existing IDs; revisions cannot open a position', async () => {
   const h = await harness(); await h.engine.baseline(); h.advance(); await signal(h);

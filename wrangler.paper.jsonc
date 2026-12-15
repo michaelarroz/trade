@@ -1,0 +1,11 @@
+{
+  "name": "tradebot-tradier-paper",
+  "main": "src/paper/worker.ts",
+  "compatibility_date": "2026-07-01",
+  "workers_dev": true,
+  "vars": { "PAPER_SPX_QUANTITY": "0", "PAPER_RUT_QUANTITY": "0" },
+  "durable_objects": { "bindings": [{ "name": "PAPER", "class_name": "PaperCoordinatorObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PaperCoordinatorObject"] }],
+  "triggers": { "crons": ["* 17-22 * * 1-5"] },
+  "observability": { "enabled": false }
+}

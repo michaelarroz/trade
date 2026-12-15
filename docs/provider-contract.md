@@ -115,8 +115,8 @@ The exact object contains only these fields:
 |---|---|
 | `version` | `1` |
 | `strategy` | `"overnight-condor-v1"` |
-| `broker` | `"tradier"` or `"tastytrade"` |
-| `pricing` | The installed pricing schema: `{"kind":"MARKET"}` for Tradier; complete `LADDER` settings for tastytrade |
+| `broker` | `"tradier"` for the current member setup |
+| `pricing` | `{"kind":"MARKET"}` for Tradier in the current member setup |
 | `timing` | Integer `openMinutesAfterClose`, `entryMinutesAfterClose`, `cancelMinutesAfterClose`; open < entry <= cancel <= 15 |
 
 The authoritative validator is `providerProposalSchema` in `src/providers/alert-api.ts`, reusing `src/strategies/overnight-settings.ts`. Null timing, unset pricing, broker-policy mismatches and extra proposal fields are rejected. Providers must supply the timing and pricing values required for their proposal. Never include member quantities, account identifiers, credentials, executable instructions or activation flags in this object.

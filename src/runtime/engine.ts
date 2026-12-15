@@ -8,6 +8,7 @@ import { TradierConnection, TastytradeConnection } from '../brokers/connections.
 import { LiveBroker } from '../brokers/live.js';
 import { SessionCalendarVerifier } from '../brokers/session-calendar.js';
 import type { AgentSecrets } from '../agent/http.js';
+import { initializeHistory } from '../alert-history.js';
 
 export interface RuntimeSecrets extends AgentSecrets {
   CONTROL_TOKEN?: string; TRADE_ALERT_API_KEY?: string; TRADE_ALERT_API_ORIGIN?: string; WEBHOOK_SIGNING_SECRET?: string; WEBHOOK_ID?: string;
@@ -24,6 +25,7 @@ export async function createEngine(store: Store, secrets: RuntimeSecrets, http: 
       ['config', await tx.get('config')], ['storageSchema', await tx.get('storageSchema')],
       ...await tx.list({ prefix: 'guard:' }), ...await tx.list({ prefix: 'source:' }), ...await tx.list({ prefix: 'intent:' }),
     ]));
+    await initializeHistory(tx, clock());
     const previous = await tx.get<string>('credentialFingerprint');
     if (previous !== fingerprint) {
       const config = configSchema.parse(await tx.get('config') ?? defaultConfig);

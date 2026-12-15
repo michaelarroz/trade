@@ -7,6 +7,7 @@ import { TradierConnection } from '../src/brokers/connections.js';
 import { normalizeOrder, tradierCollection } from '../src/brokers/normalize.js';
 import { calendarFromSessions, easternTime, tradierSessions } from '../src/brokers/calendar.js';
 import { defaultConfig } from '../src/model.js';
+import { snapshot } from './helpers.js';
 
 const realWrites = (h: Awaited<ReturnType<typeof liveHarness>>) => h.calls.filter(c => c.method === 'PUT' || c.method === 'DELETE' ||
   c.method === 'POST' && c.path.endsWith('/orders') && c.body?.preview !== 'true');
@@ -21,6 +22,25 @@ async function submit(h: Awaited<ReturnType<typeof liveHarness>>) {
   const i = (await h.engine.snapshot()).intents[0]; assert.ok(i); return i;
 }
 
+test('mocked live rollover retries fresh reads, preserves activation and submits once only after current TRADE', async () => {
+  const h = await liveHarness();
+  try {
+    await h.activate(); const config = await h.engine.config();
+    const stale = snapshot(); stale.data.forEach(r => { r.alert!.alertDate = '2026-11-30'; r.alert!.expirationDate = '2026-12-01'; });
+    h.setSnapshot(stale); await h.notify();
+    assert.equal(realWrites(h).length, 0);
+    assert.equal((await h.engine.snapshot()).deadLetters.length, 0);
+    const restarted = await createEngine(h.store, h.secrets, h.http, h.now);
+    h.advance(); await restarted.runDue(30); assert.equal(realWrites(h).length, 0);
+    h.setSnapshot(snapshot()); h.advance(); await restarted.runDue(30);
+    h.advance(); await restarted.runDue(30);
+    assert.equal(realWrites(h).length, 1);
+    assert.equal(realWrites(h)[0]!.body!.type, 'market');
+    assert.deepEqual(await restarted.config(), config);
+    assert.equal((await restarted.snapshot()).receipts.filter(r => r.body.type === 'trade_alert.updated')[0]!.status, 'DONE');
+  } finally { h.store.close(); }
+});
+
 test('live activation requires exact member confirmation, complete checks, and an unchanged configuration', async () => {
   const h = await liveHarness();
   assert.equal(realWrites(h).length, 0);
@@ -33,12 +53,20 @@ test('live activation requires exact member confirmation, complete checks, and a
   await assert.rejects(h.engine.activateLive(proposal.proposalId, 'ENABLE LIVE TRADING'), /EXPIRED_OR_CHANGED/);
   assert.equal((await h.engine.config()).liveEnabled, false); h.store.close();
 });
-test('live activation rejects future-dated quotes and expires unused approvals', async () => {
+test('activation does not require quotes but an unused approval still expires', async () => {
   const h = await liveHarness(); h.setQuoteOffset(-60000);
-  await assert.rejects(h.engine.prepareLive(), /QUOTES_UNVERIFIED/);
-  assert.equal(realWrites(h).length, 0); h.setQuoteOffset(0); h.advance();
-  const p = await h.engine.prepareLive(); h.advance(600001);
+  const p = await h.engine.prepareLive();
+  assert.equal(realWrites(h).length, 0);
+  assert.equal(h.calls.some(c => /quotes|calendar|orders/.test(c.path)), false);
+  h.advance(600001);
   await assert.rejects(h.engine.activateLive(p.proposalId, 'ENABLE LIVE TRADING'), /EXPIRED_OR_CHANGED/);
+  h.store.close();
+});
+test('invalid quote timestamps still block order submission after activation', async () => {
+  const h = await liveHarness(); h.setQuoteOffset(-60000);
+  await h.activate(); await h.notify(); h.advance(); await h.engine.runDue(30);
+  assert.equal(realWrites(h).length, 0);
+  assert.equal((await h.engine.snapshot()).intents.length, 0);
   h.store.close();
 });
 test('Tradier live path submits exactly one market Day condor, verifies fills, and survives restart without resubmission', async () => {
@@ -219,6 +247,7 @@ test('official calendar disagreement after activation blocks dispatch without di
   const h = await liveHarness();
   try {
     await h.activate();
+    await h.engine.checkCalendar(); // Calendar evidence is now obtained at execution, not activation.
     await h.store.atomic(async tx => {
       const cached = await tx.get<{ at: number; schedule: { holidays: string[] } }>('cboeCalendar');
       assert.ok(cached); cached.schedule.holidays.push('2026-12-01');
@@ -234,3 +263,20 @@ test('official calendar disagreement after activation blocks dispatch without di
     assert.ok(state.baseline);
   } finally { h.store.close(); }
 });
+
+for (const broker of ['tradier', 'tastytrade'] as const) {
+  test(`${broker} can enable after hours with an empty alert feed, without placing or replaying orders`, async () => {
+    const h = await liveHarness(broker);
+    try {
+      h.advance(5 * 86400000); // Synthetic Sunday: no calendar fixture exists for this date.
+      h.setSnapshot({ version: 1, generatedAt: new Date(h.now()).toISOString(), pollingIntervalSeconds: 30, data: [] });
+      await h.activate();
+      const c = await h.engine.config();
+      assert.equal(c.liveEnabled, true); assert.equal(c.paused, false);
+      assert.equal(h.calls.some(c => /quotes|calendar|orders|sessions/.test(c.path)), false);
+      assert.equal((await h.engine.snapshot()).intents.length, 0);
+      assert.equal((await h.engine.snapshot()).tasks.length, 0);
+      assert.equal(realWrites(h).length, 0);
+    } finally { h.store.close(); }
+  });
+}

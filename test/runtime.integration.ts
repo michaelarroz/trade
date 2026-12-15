@@ -47,5 +47,12 @@ test('real workerd SQLite DO: auth, atomic concurrent updates, receipts, alarms 
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
     assert.ok(observed, 'persistent alarm must execute acknowledged pending work');
+    const history = await (await command({ command: 'alert-history', limit: 1 })).json() as {
+      notifications: number; items: { sequence: number; receipt: { status: string; reason: string } }[]; nextCursor: number; hasMore: boolean };
+    assert.equal(history.notifications, 1); assert.equal(history.items.length, 1);
+    assert.equal(history.items[0]!.receipt.status, 'DEAD'); assert.equal(history.items[0]!.receipt.reason, 'FEED_SECRET_MISSING');
+    const next = await (await command({ command: 'alert-history', after: history.nextCursor, limit: 1 })).json() as { items: unknown[] };
+    assert.equal(next.items.length, 0); // Real SQLite DO range pagination, not an in-memory slice.
+    assert.equal((await command({ command: 'alert-history' }, 'bad')).status, 401);
   } finally { await mf.dispose(); await rm(dir, { recursive: true, force: true }); }
 });

@@ -7,6 +7,8 @@ import { strategyRegistry } from './strategies/registry.js';
 import { configurationHash } from './brokers/live.js';
 import { fillNotice, noticeFeed, rejectionNotice } from './notices.js';
 import { BrokerOrderRejected } from './brokers/rejections.js';
+import { easternDate } from './strategies/overnight.js';
+import { archiveReceipt, archivedReceipt, archiveSnapshot, initializeHistory, historySummary } from './alert-history.js';
 
 export interface Intent {
   id: string; state: 'CLAIMED' | 'SUBMITTING' | 'UNKNOWN' | 'BLOCKED' | BrokerOrder['status'];
@@ -17,7 +19,10 @@ export interface Intent {
   terminalSignature?: string; terminalObservedAt?: number;
   repricingBlocked?: true;
 }
-export interface Receipt { body: Webhook; hash: string; received: number; status: 'PENDING' | 'DONE' | 'DEAD'; reason?: string; }
+export interface Receipt { body: Webhook; hash: string; received: number; status: 'PENDING' | 'DONE' | 'DEAD'; reason?: string;
+  evaluation?: { at: number; generatedAt: string; session: { date: string; next: string } | null;
+    alerts: { symbol: string; alert: Pick<Alert, 'eventId' | 'alertDate' | 'expirationDate' | 'action' | 'status'> | null }[] };
+}
 const namespace = strategyRegistry['overnight-condor-v1'].namespace;
 const terminal = new Set(['FILLED', 'CANCELED', 'REJECTED', 'EXPIRED', 'BLOCKED']);
 function guard(a: Alert): string { return key('guard', namespace, a.symbol, a.expirationDate); }
@@ -27,6 +32,10 @@ async function baselineAlert(tx: Tx, alert: Alert): Promise<void> {
 }
 function task(kind: Task['kind'], at: number, intentId?: string): Task {
   return { id: intentId ? `${kind}:${intentId}` : 'signal', kind, at, created: at, attempts: 0, ...(intentId ? { intentId } : {}) };
+}
+async function saveReceipt(tx: Tx, name: string, receipt: Receipt) {
+  await archiveReceipt(tx, receipt);
+  await tx.put(name, receipt);
 }
 export class Coordinator {
   private running = false;
@@ -47,6 +56,15 @@ export class Coordinator {
     }
   }
   async config(): Promise<Config> { return this.store.atomic(async tx => configSchema.parse(await tx.get('config') ?? defaultConfig)); }
+  private async fetchSnapshot(): Promise<Snapshot> {
+    const snapshot = await this.provider.fetchSnapshot(this.clock());
+    await this.store.atomic(async tx => {
+      await initializeHistory(tx, this.clock());
+      await archiveSnapshot(tx, snapshot, this.clock());
+      await tx.put('latest', snapshot);
+    });
+    return snapshot;
+  }
   async checkCalendar() {
     const config = await this.config();
     requireThat(config.environment === 'production' && config.accountId, 'PRODUCTION_ACCOUNT_REQUIRED');
@@ -68,20 +86,15 @@ export class Coordinator {
       requireThat(await tx.get('baseline') && await tx.get('webhookTest'), 'BASELINE_AND_SIGNED_TEST_REQUIRED');
       requireThat(!(await tx.list({ prefix: 'dead:' })).size, 'DEAD_LETTERS_REQUIRE_REVIEW');
     });
-    await this.refreshCalendar(config);
-    const snapshot = await this.provider.fetchSnapshot(this.clock());
-    const policy = strategyRegistry[config.strategy];
-    const pair = policy.pair(snapshot, config, this.calendar, this.clock());
+    // Activation verifies setup, not a specific trade or an open market session.
+    // Calendar, contract, quote and preview checks remain on every order path.
+    requireThat(config.strategySettings.timing.cancelMinutesAfterClose <= 15, 'BROKER_REGULAR_SESSION_REQUIRED');
     const broker = this.brokerFor(config);
-    const checks = [];
-    for (const index of indices) {
-      const quantity = config.strategySettings.quantities[index]; if (!quantity) continue;
-      const evidence = await broker.preflight(pair.alerts[index], config, this.clock());
-      const built = policy.construct(pair.alerts[index], quantity, config, evidence, this.clock(), 'activation-preview-only');
-      const preview = await broker.preview(built.order);
-      requireThat(preview.buyingPower + preview.fees <= evidence.buyingPower, 'ACTIVATION_PREFLIGHT_LIMIT');
-      checks.push({ index, quantity, preview });
-    }
+    requireThat(!broker.simulation && broker.connect, 'LIVE_CONNECTION_CHECK_REQUIRED');
+    await broker.connect();
+    await this.fetchSnapshot();
+    const checks = { brokerConnected: true, alertApiConnected: true, signedWebhookVerified: true,
+      executionChecks: 'Evaluated when an eligible alert is processed; no order preview or fill is implied.' };
     const proposalId = crypto.randomUUID(), expiresAt = this.clock() + 600000;
     const hash = await configurationHash(config);
     await this.store.atomic(async tx => {
@@ -145,7 +158,7 @@ export class Coordinator {
     });
   }
   async baseline(): Promise<void> {
-    const snapshot = await this.provider.fetchSnapshot(this.clock());
+    const snapshot = await this.fetchSnapshot();
     await this.store.atomic(async tx => {
       for (const r of snapshot.data) if (r.alert) {
         await baselineAlert(tx, r.alert);
@@ -156,20 +169,22 @@ export class Coordinator {
   async receive(body: Webhook, hash: string): Promise<{ duplicate: boolean }> {
     const now = this.clock();
     return this.store.atomic(async tx => {
+      await initializeHistory(tx, now);
       const receiptKey = key('receipt', namespace, body.id);
-      const existing = await tx.get<Receipt>(receiptKey);
+      const existing = await tx.get<Receipt>(receiptKey) ?? await archivedReceipt(tx, body.id);
       if (existing) { requireThat(existing.hash === hash, 'WEBHOOK_ID_REUSED'); return { duplicate: true }; }
-      // Bound work and storage during authenticated storms. Retention never deletes trade guards.
+      // Bound the working receipt cache; permanent alert history and trade guards are never pruned.
       const receipts = await tx.list<Receipt>({ prefix: 'receipt:' });
-      for (const [k, r] of receipts) if (r.status !== 'PENDING' && now - r.received > 7 * 86400000) await tx.delete(k);
-      requireThat(receipts.size < 10000, 'RECEIPT_CAPACITY_REVIEW_REQUIRED');
+      let retained = receipts.size;
+      for (const [k, r] of receipts) if (r.status !== 'PENDING' && now - r.received > 7 * 86400000) { await tx.delete(k); retained--; }
+      requireThat(retained < 10000, 'RECEIPT_CAPACITY_REVIEW_REQUIRED');
       const receipt: Receipt = { body, hash, received: now, status: body.type === 'trade_alert.updated' ? 'PENDING' : 'DONE' };
       if (body.type === 'trade_alert.updated') {
         const age = now - Date.parse(body.occurredAt);
         if (age > 3600000 || age < -300000) { receipt.status = 'DEAD'; receipt.reason = 'STALE_NOTIFICATION'; }
         else await schedule(tx, task('signal', now));
       } else if (body.type === 'webhook.test') await tx.put('webhookTest', now);
-      await tx.put(receiptKey, receipt);
+      await saveReceipt(tx, receiptKey, receipt);
       return { duplicate: false };
     });
   }
@@ -187,12 +202,11 @@ export class Coordinator {
   }
   private async finishReceipts(tx: Tx, now: number, status: Receipt['status'], reason?: string) {
     for (const [k, r] of await tx.list<Receipt>({ prefix: 'receipt:' }))
-      if (r.status === 'PENDING' && r.received <= now) await tx.put(k, { ...r, status, ...(reason ? { reason } : {}) });
+      if (r.status === 'PENDING' && r.received <= now) await saveReceipt(tx, k, { ...r, status, ...(reason ? { reason } : {}) });
   }
   private async signal(started: number): Promise<void> {
     const config = await this.config();
-    const snapshot = await this.provider.fetchSnapshot(this.clock());
-    await this.store.atomic(tx => tx.put('latest', snapshot));
+    const snapshot = await this.fetchSnapshot();
     const baselined = await this.store.atomic(tx => tx.get('baseline'));
     if (!baselined) {
       await this.store.atomic(async tx => {
@@ -205,6 +219,16 @@ export class Coordinator {
     }
     if (config.mode === 'LIVE') requireThat(config.liveEnabled && await this.store.atomic(tx => tx.get('liveGrant')) === await configurationHash(config), 'LIVE_ACTIVATION_REQUIRED');
     await this.refreshCalendar(config);
+    const evaluatedAt = this.clock();
+    const session = this.calendar.sessions.find(s => s.date === easternDate(evaluatedAt));
+    const evaluation: NonNullable<Receipt['evaluation']> = { at: evaluatedAt, generatedAt: snapshot.generatedAt,
+      session: session ? { date: session.date, next: session.next } : null,
+      alerts: snapshot.data.map(({ symbol, alert }) => ({ symbol, alert: alert ? { eventId: alert.eventId,
+        alertDate: alert.alertDate, expirationDate: alert.expirationDate, action: alert.action, status: alert.status } : null })) };
+    await this.store.atomic(async tx => {
+      for (const [k, r] of await tx.list<Receipt>({ prefix: 'receipt:' }))
+        if (r.status === 'PENDING' && r.received <= started) await saveReceipt(tx, k, { ...r, evaluation });
+    });
     const broker = this.brokerFor(config);
     const policy = strategyRegistry[config.strategy];
     const plan = policy.pair(snapshot, config, this.calendar, this.clock());
@@ -254,8 +278,7 @@ export class Coordinator {
     const c = await this.config();
     requireThat(!c.paused && c.broker === i.config.broker && c.accountId === i.config.accountId && c.environment === i.config.environment, 'PAUSED_OR_CONNECTION_CHANGED');
     requireThat(this.clock() < i.entryDeadline, 'ENTRY_DEADLINE');
-    const data = await this.provider.fetchSnapshot(this.clock());
-    await this.store.atomic(tx => tx.put('latest', data));
+    const data = await this.fetchSnapshot();
     const current = data.data.find(r => r.symbol === i.alert.symbol)?.alert;
     requireThat(current && current.action === 'TRADE' && current.sourceTradeId === i.alert.sourceTradeId &&
       current.eventId === i.alert.eventId && JSON.stringify(current.strikes) === JSON.stringify(i.alert.strikes) &&
@@ -529,6 +552,7 @@ export class Coordinator {
       latest: await tx.get<Snapshot>('latest') ?? null, baseline: await tx.get('baseline') ?? null,
       webhookTest: await tx.get('webhookTest') ?? null, diagnostic: await tx.get('diagnostic') ?? null,
       notices: await noticeFeed(tx),
+      alertHistory: await historySummary(tx),
       deadLetters: [...(await tx.list({ prefix: 'dead:' })).values()] }));
   }
 }
