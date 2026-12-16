@@ -8,8 +8,8 @@ The CLI stays running and emits a value-free progress event for each saved step.
 
 | Saved step | Agent work before advancing | Command |
 | --- | --- | --- |
-| Broker | Verify the authorized read-only connection and guide explicit account selection. Explain any permission/readiness limits. Do not place test orders. | `npm run cli -- connection-setup-next broker` |
-| Provider | Verify the authenticated description and current alert contract, and explain remaining webhook/hosting setup. Do not treat stored credentials as a verified webhook. | `npm run cli -- connection-setup-next provider` |
+| Broker | Run `npm run cli -- tradier-accounts` for masked choices. Ask the member to select an ending, even for a single account. Run `npm run cli -- select-tradier LAST_FOUR` only after selection. This rechecks the profile and balance access, then saves only the paused draft. Stop on missing or ambiguous endings. Never guess or request a full account number in chat. Explain any permission/readiness limits. Do not place test orders. | `npm run cli -- connection-setup-next broker` |
+| Provider | Run `npm run cli -- check-feed description`. Wait until its `nextFetchAt`, then run `npm run cli -- check-feed snapshot`. These read-only checks use the saved credentials before hosting. They do not baseline alerts or verify webhook delivery. Explain remaining hosting and webhook steps. Do not treat stored credentials as a verified webhook. | `npm run cli -- connection-setup-next provider` |
 
 The second input step is the provider's complete private connection block from [provider handoff](provider-handoff.md). It includes the key and fixed API URLs. After that save the page waits again; only the setup agent can release it to the final confirmation. The member does not choose when to move ahead. Account/settings decisions still belong to the member, and the agent never grants live approval for them.
 

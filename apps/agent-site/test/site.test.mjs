@@ -65,6 +65,12 @@ test('public API workflow is read-only and keeps member control on the separate 
   assert.deepEqual(strategies.strategies[0].executionModes, { tradier: 'MARKET' });
   assert.ok(bundle.files.some(file => file.path === 'wrangler.paper.jsonc'));
   assert.ok(bundle.files.some(file => file.path === 'docs/member-start.md'));
+  const prompt = await bytesAt('/guides/member-agent-prompt.txt');
+  assert.deepEqual(prompt, await bytesAt(manifest.resources['docs/member-agent-prompt.txt'].href));
+  const html = (await bytesAt('/index.html')).toString();
+  for (const step of ['tradier-accounts', 'select-tradier', 'check-feed description', 'check-feed snapshot']) {
+    assert.ok(prompt.includes(step) && html.includes(step), 'Missing guided setup step ' + step);
+  }
   const api = JSON.parse(await bytesAt(manifest.resources['openapi.json'].href));
   for (const [path, methods] of Object.entries(api.paths)) {
     assert.deepEqual(Object.keys(methods), ['get']);

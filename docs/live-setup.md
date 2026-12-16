@@ -45,7 +45,9 @@ These steps do not place orders. No LLM API key is required for the running bot.
 The agent should prepare one plain-language settings review from the authenticated provider's validated `configurationProposal`, when supplied. Choose your own base quantities and account; preserve choices already approved. Review the proposed timing and pricing together instead of answering a separate question for each technical field. Provider defaults remain proposals, never automatic approvals. If the provider has not supplied a required setting, identify the gap and keep setup incomplete; do not invent missing settings.
 
 ```sh
-npm run cli -- select-broker tradier production YOUR_ACCOUNT_ID
+# After private Tradier entry, show masked accounts and wait for the member to select one
+npm run cli -- tradier-accounts
+npm run cli -- select-tradier LAST_FOUR
 ```
 
 Account selection edits the local draft only. Setup already uses LIVE production mode. The running service remains inactive until explicit activation.
@@ -90,10 +92,11 @@ export UTA_URL=https://YOUR_WORKER.YOUR_SUBDOMAIN.workers.dev
 npm run cli -- upload-secrets --confirm
 npm run cli -- status
 npm run cli -- provider-check
-npm run cli -- calendar-check
 ```
 
 `upload-secrets --confirm` changes the selected hosted Worker's secrets; review `.local/worker.json` first. It passes values privately to Wrangler over stdin and prints names only. It does not deploy code. Local operation through `serve` is also supported, but the process must stay running and you need your own stable public HTTPS ingress for signed callbacks.
+
+If phone management is requested, finish [linking the phone](mobile-agents.md) while paused, before final webhook testing and baseline. Secret changes invalidate prior proofs. If already registered and verified, use a fresh signed test after the last upload without replacing the callback.
 
 Inspect the existing provider callback before registration:
 
@@ -123,12 +126,18 @@ Update the draft's `revision` from the running `status`. Confirm `mode=LIVE`, `e
 ```sh
 npm run cli -- preview .local/config.json
 npm run cli -- configure .local/config.json
+npm run cli -- status
+# The hosted calendar diagnostic needs the selected account saved first.
+npm run cli -- calendar-check
+# Honor the provider fetch interval after baseline before running this check.
 npm run cli -- prepare-live
 ```
 
+Compare the saved revision, masked account, quantities, timing and pricing with the reviewed draft. The calendar diagnostic is for the agent and does not require an open session. Respect the provider interval (at least 30 seconds) between description, baseline and activation checks. On a rate limit, honor the longer indicated delay and retry only the blocked read after checking status. Do not repeat registration or submission.
+
 `prepare-live` is an internal setup check, not a separate member task. It verifies complete reviewed settings, the baseline and signed webhook test, and current broker/account and alert API access. It can run outside trading hours, on holidays, or with no eligible alerts. It does not require a matching trade pair, open session, quotes or order previews. The final setup review explicitly says that confirming will enable real automatic trading. Once the member confirms, complete activation immediately as part of setup rather than asking them to return to enable it later. Calendar, eligibility, expiry, exact contracts, quotes, margin/fee previews and duplicate guards are evaluated when each actual trade is considered. A SKIP or an old baseline alert is never converted into a new trade by activation.
 
-The command returns a proposal ID, configuration revision, preview results and a 10-minute approval deadline. It submits no real order. The agent must show this result, verified broker/API/webhook connections and the full configuration to you in one final review. Your explicit “Enable live trading” confirmation for that account/configuration is the activation decision; do not add another simulation step or ask for the same approval again:
+The command returns a proposal ID, configuration revision, connection results and a 10-minute approval deadline. It submits no real order. The agent must show this result, verified broker/API/webhook connections and the full configuration to you in one final review. Your explicit “Enable live trading” confirmation for that account/configuration is the activation decision; do not add another simulation step or ask for the same approval again:
 
 ```sh
 npm run cli -- activate-live PROPOSAL_ID --confirm-live

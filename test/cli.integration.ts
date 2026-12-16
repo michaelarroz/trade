@@ -174,3 +174,48 @@ test('real CLI setup and authenticated local server keep safe defaults and rejec
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('fresh guided setup discovers accounts privately and verifies the feed without a running bot', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tradebot-member-check-'));
+  const cli = resolve('dist/cli.mjs'), mock = join(dir, 'mock.mjs');
+  const invoke = async (...args: string[]) => {
+    const result = await promisify(execFile)(process.execPath, ['--import', mock, cli, ...args], { cwd: dir });
+    assert.doesNotMatch(result.stdout + result.stderr, /SYNTHETIC-|fixture-private/);
+    return JSON.parse(result.stdout);
+  };
+  try {
+    await writeFile(mock, `globalThis.fetch = async (url, init) => {
+      if ((init.method ?? 'GET') !== 'GET') throw Error('Unexpected network mutation');
+      if (url === 'https://api.tradier.com/v1/user/profile') return Response.json({profile:{account:
+        ['SYNTHETIC-1111','SYNTHETIC-2222','SYNTHETIC-B2222'].map(account_number => ({account_number}))}});
+      if (url === 'https://api.tradier.com/v1/accounts/SYNTHETIC-1111/balances') return Response.json({balances:{}});
+      if (url === 'https://alerts.example.com/api/bot') return Response.json({version:1,readOnly:true,pollingIntervalSeconds:30,
+        alerts:'/api/bot/alerts',webhook:{registration:'/api/bot/webhook',verification:'/api/bot/webhook/verify',test:'/api/bot/webhook/test'}});
+      if (url === 'https://alerts.example.com/api/bot/alerts') return Response.json({version:1,pollingIntervalSeconds:30,
+        generatedAt:new Date().toISOString(),data:[{symbol:'SPX',alert:null},{symbol:'RUT',alert:null}]});
+      throw Error('Unexpected destination');
+    };`);
+    await invoke('setup');
+    const secrets = join(dir, '.local/secrets.json'), config = join(dir, '.local/config.json');
+    await writeFile(secrets, JSON.stringify({ ...JSON.parse(await readFile(secrets, 'utf8')),
+      TRADIER_ACCESS_TOKEN: 'fixture-private', TRADE_ALERT_API_ORIGIN: 'https://alerts.example.com',
+      TRADE_ALERT_API_KEY: 'fixture-private' }));
+    assert.deepEqual((await invoke('tradier-accounts')).accounts, ['***1111','***2222','***2222']);
+    for (const suffix of ['2222','4444','11']) await assert.rejects(invoke('select-tradier', suffix));
+    assert.equal(JSON.parse(await readFile(config, 'utf8')).accountId, null);
+    assert.equal((await invoke('select-tradier', '1111')).account, '***1111');
+    assert.equal((await invoke('connections')).connected, true);
+    const saved = JSON.parse(await readFile(config, 'utf8'));
+    assert.equal(saved.accountId, 'SYNTHETIC-1111'); assert.ok(saved.paused && !saved.liveEnabled);
+    const description = await invoke('check-feed', 'description');
+    assert.equal(description.authenticated, true); assert.ok(Date.parse(description.nextFetchAt) > Date.now());
+    await assert.rejects(invoke('check-feed', 'snapshot'), (e: { stdout: string }) => JSON.parse(e.stdout).error === 'FEED_RATE_LIMIT');
+    // Advance the fixture's persisted throttle instead of waiting for real time.
+    const { LocalStore } = await import('../src/runtime/local-store.js');
+    const db = new LocalStore(join(dir, '.local/feed-setup.sqlite'));
+    try { await db.atomic(tx => tx.put('provider:alert-api:nextFetch', 0)); } finally { db.close(); }
+    assert.equal((await invoke('check-feed', 'snapshot')).snapshotChecked, true);
+    assert.deepEqual(JSON.parse(await readFile(config, 'utf8')), saved);
+    await assert.rejects(stat(join(dir, '.local/state.sqlite')));
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

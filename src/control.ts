@@ -24,7 +24,7 @@ export function readiness(config?: Config) {
     liveReady: config?.mode === 'LIVE' && config.liveEnabled, liveEnabled: config?.liveEnabled ?? false,
     paused: config?.paused ?? true,
     blockers: config?.mode === 'LIVE' && config.liveEnabled ? [] : ['MEMBER_LIVE_CONFIGURATION_AND_ACTIVATION_REQUIRED'],
-    limitations: ['NO_AUTOMATED_EARLY_EXIT', 'TASTYTRADE_PARTIAL_FILLS_STOP_REPRICING',
+    limitations: ['NO_AUTOMATED_EARLY_EXIT', ...(config?.broker === 'tastytrade' ? ['TASTYTRADE_PARTIAL_FILLS_STOP_REPRICING'] : []),
       'UNCERTAIN_BROKER_SUBMISSIONS_REQUIRE_RECONCILIATION_NEVER_BLIND_RETRY'],
   };
 }
@@ -38,7 +38,7 @@ export async function control(engine: Coordinator, raw: unknown, controlToken = 
   if (command.command === 'prepare-live') return engine.prepareLive();
   if (command.command === 'activate-live') return redactedConfig(await engine.activateLive(command.proposalId, command.confirmation));
   if (command.command === 'deactivate-live') return redactedConfig(await engine.deactivateLive());
-  if (command.command === 'strategies') return Object.entries(strategyRegistry).map(([id, s]) => ({ id, label: s.label, executionModes: s.executionModes }));
+  if (command.command === 'strategies') return Object.entries(strategyRegistry).map(([id, s]) => ({ id, label: s.label, executionModes: s.setup.execution }));
   if (command.command === 'configure' || command.command === 'preview') {
     if (command.command === 'preview') return { proposed: redactedConfig(command.config), readiness: readiness(command.config),
       effect: 'Future unclaimed intents only; existing allocations and positions are unchanged.' };

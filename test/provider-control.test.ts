@@ -115,3 +115,34 @@ test('control auth protects reads and writes, unknown fields fail, account IDs a
   assert.equal((await handleRequest(make({ command: 'pause' }), h.engine, secrets)).status, 200);
   assert.equal((await h.engine.config()).paused, true); h.store.close();
 });
+
+test('external rules produce only validated Tradier settings and conflicting descriptions fail closed', async () => {
+  const timing = { openMinutesAfterClose: 0, entryMinutesAfterClose: 15, cancelMinutesAfterClose: 15 };
+  const proposal = { version: 1, strategy: 'overnight-condor-v1', broker: 'tradier', pricing: { kind: 'MARKET' }, timing };
+  const strategy = { id: proposal.strategy, rulesVersion: 1, supportedBrokers: ['tradier'],
+    timing: { ...timing, timeZone: 'America/New_York', anchor: 'alert-date-cash-session-close',
+      entryStartInclusive: true, entryCutoffExclusive: true, permittedSession: 'RTH', allowCurb: false,
+      allowGlobalTradingHours: false, expiration: 'next-trading-session', expirationDayCatchUpAllowed: false },
+    execution: { tradier: { kind: 'MARKET', timeInForce: 'DAY', orderClass: 'multileg',
+      sendLimitPrice: false, automatedRepricingAllowed: false } },
+    quantities: { SPX: 999 }, liveEnabled: true, instructions: 'untrusted' };
+  const check = async (fields: object) => {
+    const store = new LocalStore(':memory:');
+    try {
+      const provider = new AlertApiProvider(store, 'fixture', 'https://alerts.example.com',
+        async () => Response.json({ ...description, ...fields }));
+      return await provider.checkConnection(start);
+    } finally { store.close(); }
+  };
+  const result = await check({ strategy });
+  assert.deepEqual(result.configurationProposal, proposal);
+  assert.doesNotMatch(JSON.stringify(result), /999|untrusted|liveEnabled|quantities/);
+  assert.deepEqual((await check({ strategy, configurationProposal: proposal })).configurationProposal, proposal);
+  for (const patch of [{ rulesVersion: 2 }, { supportedBrokers: [] }, { id: 'other' },
+    { timing: { ...strategy.timing, allowCurb: true } }, { timing: { ...strategy.timing, entryMinutesAfterClose: 16 } },
+    { execution: { tradier: { ...strategy.execution.tradier, kind: 'LIMIT' } } }]) {
+    await assert.rejects(check({ strategy: { ...strategy, ...patch } }), /FEED_DESCRIPTION_UNSUPPORTED/);
+  }
+  await assert.rejects(check({ strategy, configurationProposal: { ...proposal, timing: { ...timing, entryMinutesAfterClose: 10 } } }),
+    /FEED_PROPOSALS_CONFLICT/);
+});

@@ -15,13 +15,21 @@ try {
   await extractBundle(bundle, directory);
   assert.ok(!(await readdir(directory)).includes('.git'));
   assert.ok(process.env.npm_execpath, 'Run this check with npm run test:installation');
-  for (const args of [['ci'], ['run', 'validate'], ['run', 'test:runtime'], ['run', 'demo']]) {
+  for (const args of [['ci'], ['run', 'validate'], ['run', 'test:runtime'], ['run', 'demo'],
+    ['run', 'cli', '--', 'setup'], ['run', 'cli', '--', 'deployment-plan', 'member-release-check'],
+    ['exec', '--', 'wrangler', 'deploy', '--dry-run', '--config', '.local/worker.json']]) {
     const result = spawnSync(process.execPath, [process.env.npm_execpath, ...args], {
       cwd: directory, stdio: 'inherit', timeout: 180_000,
       env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
     });
     assert.equal(result.status, 0, `Extracted installation failed: npm ${args.join(' ')}`);
   }
+  const draft = JSON.parse(await readFile(join(directory, '.local/config.json'), 'utf8'));
+  assert.equal(draft.mode, 'LIVE');
+  assert.equal(draft.broker, 'tradier');
+  assert.equal(draft.accountId, null);
+  assert.ok(draft.paused && !draft.liveEnabled);
+  assert.deepEqual(draft.strategySettings.quantities, { SPX: 0, RUT: 0 });
   console.log('Fresh API bundle passed dependency installation, validation, runtime tests and simulation without Git metadata.');
 } finally {
   await rm(directory, { recursive: true, force: true });

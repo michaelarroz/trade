@@ -7,7 +7,8 @@ import { TradierConnection } from '../src/brokers/connections.js';
 import { normalizeOrder, tradierCollection } from '../src/brokers/normalize.js';
 import { calendarFromSessions, easternTime, tradierSessions } from '../src/brokers/calendar.js';
 import { defaultConfig } from '../src/model.js';
-import { snapshot } from './helpers.js';
+import { handleRequest } from '../src/control.js';
+import { notification, signed, snapshot } from './helpers.js';
 
 const realWrites = (h: Awaited<ReturnType<typeof liveHarness>>) => h.calls.filter(c => c.method === 'PUT' || c.method === 'DELETE' ||
   c.method === 'POST' && c.path.endsWith('/orders') && c.body?.preview !== 'true');
@@ -280,3 +281,36 @@ for (const broker of ['tradier', 'tastytrade'] as const) {
     } finally { h.store.close(); }
   });
 }
+
+test('signed paired signals survive restart and independently authorize exactly two mocked Tradier orders', async () => {
+  const h = await liveHarness();
+  try {
+    const cfg = await h.engine.config();
+    await h.engine.configure({ ...cfg, strategySettings: { ...cfg.strategySettings,
+      quantities: { SPX: 8, RUT: 8 },
+      timing: { openMinutesAfterClose: 0, entryMinutesAfterClose: 15, cancelMinutesAfterClose: 15 } } }, cfg.revision);
+    await h.activate();
+    const auth = { controlToken: h.secrets.CONTROL_TOKEN, webhookId: h.secrets.WEBHOOK_ID,
+      webhookSecret: h.secrets.WEBHOOK_SIGNING_SECRET };
+    const event = { ...notification('paired-event', h.now()), webhookId: auth.webhookId };
+    const deliver = async (engine: typeof h.engine) => handleRequest(await signed(event, h.now(), auth.webhookSecret),
+      engine, auth, h.now());
+    assert.equal((await deliver(h.engine)).status, 200);
+    await h.engine.runDue(1);
+    assert.equal((await h.engine.snapshot()).intents.length, 2);
+    const restarted = await createEngine(h.store, h.secrets, h.http, h.now);
+    assert.equal((await (await deliver(restarted)).json()).duplicate, true);
+    for (let step = 0; step < 6; step++) {
+      h.advance(30000);
+      for (let wake = 0; wake < 6; wake++) if (!await restarted.runDue(1)) break;
+    }
+    const orders = realWrites(h).map(call => call.body!);
+    assert.deepEqual(orders.map(o => o.symbol).sort(), ['RUT', 'SPX']);
+    assert.equal(new Set(orders.map(o => o.tag)).size, 2);
+    for (const order of orders) {
+      assert.equal(order.type, 'market'); assert.equal(order.duration, 'day');
+      for (let n = 0; n < 4; n++) assert.equal(order[`quantity[${n}]`], '4');
+    }
+    assert.equal((await restarted.snapshot()).deadLetters.length, 0);
+  } finally { h.store.close(); }
+});

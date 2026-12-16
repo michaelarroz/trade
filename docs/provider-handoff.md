@@ -40,6 +40,6 @@ After a successful import, the setup agent continues automatically with the auth
 
 ## Provider contract remains unchanged
 
-For a single settings review after importing this same connection block, publish the optional typed `configurationProposal` in the authenticated API description as documented in [the provider contract](provider-contract.md#optional-structured-settings-proposal). Do not add fields to the private connection block. The agent can fetch and validate the proposed timing and pricing; the member keeps control of quantities, account and approval.
+For a single settings review after importing this same connection block, use the supported versioned strategy rules or publish the optional typed `configurationProposal` in the authenticated API description as documented in [the provider contract](provider-contract.md#optional-structured-settings-proposal). Do not add fields to the private connection block. The agent can fetch and validate the proposed timing and pricing; the member keeps control of quantities, account and approval.
 
 Use [the API and signed webhook contract](provider-contract.md). Registration must return `webhookId`, `version: 1`, the full `signingSecret`, `verificationToken` and `verificationExpiresAt`. The approximately 30-minute expiry applies to verification, not the signing secret itself. API-key rotation requires re-registration. The provider may offer polling to other clients, but this bot requires both authenticated API access and a verified signed webhook for live activation.

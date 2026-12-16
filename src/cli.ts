@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { configSchema, defaultConfig, safeError, requireThat, masked } from './model.js';
 import { commandSchema, handleRequest, readiness } from './control.js';
 import { LocalStore } from './runtime/local-store.js';
-import { readBounded, providerOrigin } from './providers/alert-api.js';
+import { AlertApiProvider, readBounded, providerOrigin } from './providers/alert-api.js';
 import { createEngine } from './runtime/engine.js';
 import { TradierConnection, TastytradeConnection } from './brokers/connections.js';
 import { strategyRegistry } from './strategies/registry.js';
@@ -121,7 +121,7 @@ async function main() {
   if (cmd === 'help') {
     out({ name: 'Open Source Tradebot', defaultMode: defaultConfig.mode, supportedSetupBrokers: ['tradier'], commands: [
       'setup', 'secret NAME', 'connection-setup tradier', 'connection-setup-next broker|provider', 'provider-import', 'broker-import tradier', 'serve', 'select-mode live|simulation', 'deployment-plan WORKER_NAME', 'upload-secrets --confirm', 'strategies', 'strategy-guide [STRATEGY_ID]', 'provider-check', 'calendar-check', 'select-strategy overnight-condor-v1',
-      'select-broker tradier production ACCOUNT_ID', 'connections',
+      'tradier-accounts', 'select-tradier LAST_FOUR', 'connections', 'check-feed description|snapshot',
       'preview CONFIG.json', 'configure CONFIG.json', 'quantities SPX RUT REVISION', 'pause', 'resume',
       'prepare-live', 'activate-live PROPOSAL_ID --confirm-live', 'deactivate-live', 'baseline', 'recover', 'status', 'latest-alerts', 'alert-history [AFTER_CURSOR] [LIMIT]', 'working-orders', 'fills', 'diagnostics', 'export',
       'cancel OPAQUE_INTENT_ID', 'backup FILE', 'restore FILE --confirm', 'webhook status|register URL [--replace-existing]|verify|test|delete --confirm',
@@ -288,6 +288,41 @@ async function main() {
     process.once('SIGINT', () => { clearInterval(timer); server.close(); }); return;
   }
   if (cmd === 'webhook') { await webhook(args[0] ?? 'status', args.slice(1), secret); return; }
+  if (cmd === 'tradier-accounts' || cmd === 'select-tradier') {
+    const path = resolve(dir, 'config.json');
+    const draft = configSchema.parse(await readJson(path));
+    requireThat(draft.broker === 'tradier' && draft.environment === 'production' &&
+      draft.paused && !draft.liveEnabled, 'PAUSED_TRADIER_SETUP_REQUIRED');
+    const broker = new TradierConnection('production', secret.TRADIER_ACCESS_TOKEN ?? '');
+    const accounts = await broker.accounts();
+    requireThat(accounts.length && accounts.every(id => /^[A-Za-z0-9-]{5,40}$/.test(id)), 'TRADIER_PROFILE_UNVERIFIED');
+    if (cmd === 'tradier-accounts') {
+      out({ accounts: accounts.map(masked), selected: masked(draft.accountId), environment: draft.environment }); return;
+    }
+    requireThat(args.length === 1 && /^[A-Za-z0-9-]{4}$/.test(args[0]!), 'LAST_FOUR_REQUIRED');
+    const matches = accounts.filter(id => id.endsWith(args[0]!));
+    requireThat(matches.length === 1, 'TRADIER_ACCOUNT_MISSING_OR_AMBIGUOUS');
+    const accountId = matches[0]!;
+    requireThat(!draft.accountId || draft.accountId === accountId, 'ACCOUNT_CHANGE_REQUIRES_REVIEW');
+    const report = await broker.connect(accountId);
+    requireThat(JSON.stringify(configSchema.parse(await readJson(path))) === JSON.stringify(draft), 'DRAFT_CHANGED');
+    await writeFile(path, JSON.stringify({ ...draft, accountId }, null, 2), { mode: 0o600 });
+    out({ ...report, savedDraft: true, uploaded: false }); return;
+  }
+  if (cmd === 'check-feed') {
+    const step = z.enum(['description', 'snapshot']).parse(args[0]);
+    const draft = configSchema.parse(await readJson(resolve(dir, 'config.json')));
+    requireThat(draft.paused && !draft.liveEnabled, 'PAUSED_SETUP_REQUIRED');
+    const store = new LocalStore(resolve(dir, 'feed-setup.sqlite'));
+    try {
+      const provider = new AlertApiProvider(store, secret.TRADE_ALERT_API_KEY ?? '', secret.TRADE_ALERT_API_ORIGIN ?? '');
+      const result = step === 'description' ? await provider.checkConnection(Date.now()) :
+        { snapshotChecked: true, generatedAt: (await provider.fetchSnapshot(Date.now())).generatedAt };
+      const next = await store.atomic(tx => tx.get<number>('provider:alert-api:nextFetch'));
+      out({ ...result, nextFetchAt: new Date(next!).toISOString(), uploaded: false, baselined: false });
+    } finally { store.close(); }
+    return;
+  }
   if (cmd === 'connections') {
     const config = configSchema.parse(await readJson(resolve(dir, 'config.json')));
     requireThat(config.accountId, 'SELECT_ACCOUNT_FIRST');

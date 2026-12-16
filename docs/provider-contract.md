@@ -109,7 +109,9 @@ A provider may publish strategy timing suggestions or calendar metadata in its d
 
 The authenticated `GET /api/bot` description may include a top-level `configurationProposal`. This lets a setup agent prepare one settings review without asking the member to choose each technical limit. `provider-check` returns the validated proposal or `null` if absent. Reading the description never writes configuration, creates an activation grant or changes quantities. An invalid proposal rejects the description check instead of silently dropping constraints.
 
-The exact object contains only these fields:
+A version 1 `strategy` object can also supply a proposal when its `id` is `overnight-condor-v1`, `rulesVersion` is 1 and `supportedBrokers` includes Tradier. The adapter validates New York cash-close offsets, regular-session and next-session rules, and four-leg DAY market execution in `strategy.execution.tradier`. It extracts only the three offsets and MARKET policy. It ignores prose, account data, quantities and activation instructions. Unsupported versioned rules or conflicting proposals stop setup. The bot checks its own calendar independently.
+
+The direct proposal contains only these fields:
 
 | Field | Required value/type |
 |---|---|

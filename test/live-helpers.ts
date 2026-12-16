@@ -25,8 +25,9 @@ export async function liveHarness(broker: Config['broker'] = 'tradier', index: I
   const rejected = () => Response.json(broker === 'tradier' ? { errors: { error: 'InitialMargin' } }
     : { error: { code: 'preflight_check_failure', message: 'Synthetic rejection', errors: [{ code: 'margin_check_failed', message: 'Synthetic insufficient funds' }] } },
     { status: broker === 'tradier' ? 200 : 422 });
-  const symbols = index === 'SPX' ? ['SPXW261202P06000000', 'SPXW261202P06005000', 'SPXW261202C06100000', 'SPXW261202C06105000'] :
+  const listed = (root: Index) => root === 'SPX' ? ['SPXW261202P06000000', 'SPXW261202P06005000', 'SPXW261202C06100000', 'SPXW261202C06105000'] :
     ['RUTW261202P02000000', 'RUTW261202P02005000', 'RUTW261202C02100000', 'RUTW261202C02105000'];
+  const symbols = listed(index);
   const tastySymbols = symbols.map(s => s.replace(`${index}W`, `${index}W  `));
   const strikes = index === 'SPX' ? [6000, 6005, 6100, 6105] : [2000, 2005, 2100, 2105];
   const calendar = [1, 2, 3].map(day => ({ date: `2026-12-0${day}`, close: `2026-12-0${day}T21:00:00Z` }));
@@ -46,8 +47,10 @@ export async function liveHarness(broker: Config['broker'] = 'tradier', index: I
     if (path === '/customers/me/accounts') return Response.json({ data: { items: [{ account: { 'account-number': 'TEST1234', 'is-closed': false }, 'authority-level': 'owner' }] } });
     if (path.endsWith('/markets/calendar')) return Response.json({ calendar: { days: { day: url.searchParams.get('month') === '12' ? calendar.map(s => ({ date: s.date, status: 'open', open: { start: '09:30', end: '16:00' } })) : [] } } });
     if (path === '/market-time/sessions') return Response.json({ data: { items: calendar.map(s => ({ 'close-at': s.close, 'instrument-collection': 'Equity' })) } });
-    if (path.endsWith('/markets/options/chains')) { assert.equal(url.searchParams.get('symbol'), index); return Response.json({ options: { option: symbols.map((symbol, n) => ({ symbol, root_symbol: `${index}W`,
-      expiration_date: '2026-12-02', strike: strikes[n], option_type: n < 2 ? 'put' : 'call', contract_size: 100,
+    if (path.endsWith('/markets/options/chains')) {
+      const root = url.searchParams.get('symbol'); assert.ok(root === 'SPX' || root === 'RUT');
+      return Response.json({ options: { option: listed(root).map((symbol, n) => ({ symbol, root_symbol: `${root}W`,
+      expiration_date: '2026-12-02', strike: Number(symbol.slice(-8)) / 1000, option_type: n < 2 ? 'put' : 'call', contract_size: 100,
       bid: 1, ask: 2, bid_date: now - quoteOffset, ask_date: now - quoteOffset })) } }); }
     if (path === `/option-chains/${index}/nested`) return Response.json({ data: { items: [{ 'root-symbol': `${index}W`, expirations: [{ 'expiration-date': '2026-12-02', 'settlement-type': 'PM',
       strikes: strikes.map((strike, n) => ({ 'strike-price': String(strike), [n < 2 ? 'put' : 'call']: tastySymbols[n] })) }] }] } });
@@ -74,7 +77,7 @@ export async function liveHarness(broker: Config['broker'] = 'tradier', index: I
     if (path.endsWith('/orders') && method === 'POST') {
       if (rejectSubmit) return rejected();
       const id = String(++nextId);
-      const row: Raw = broker === 'tradier' ? { id, status: 'open', tag: body!.tag, leg: symbols.map((symbol, n) => ({
+      const row: Raw = broker === 'tradier' ? { id, status: 'open', tag: body!.tag, leg: listed(body!.symbol as Index).map((symbol, n) => ({
         option_symbol: symbol, side: body![`side[${n}]`], quantity: Number(body![`quantity[${n}]`]), exec_quantity: 0, avg_fill_price: 0 })) } :
         { id, status: 'Live', price: body!.price, 'external-identifier': body!['external-identifier'], legs: (body!.legs as Raw[]).map(l => ({ ...l, 'remaining-quantity': l.quantity, fills: [] })) };
       orders.set(id, row); if (loseSubmit) throw new Error('mock lost submission response');

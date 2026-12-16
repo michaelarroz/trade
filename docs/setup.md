@@ -20,7 +20,7 @@ Nothing here needs an LLM API key. The agent helps you configure deterministic s
 
 ## 2. Review your strategy and draft configuration
 
-Start `npm run cli -- serve` in a dedicated terminal. Use another terminal for the following commands:
+Only for local diagnostics, start `npm run cli -- serve` in a dedicated terminal. For Cloudflare setup follow [the hosted sequence](live-setup.md) instead and point the CLI at the verified Worker. Use another terminal for the following commands:
 
 ```sh
 npm run cli -- strategies
@@ -29,10 +29,12 @@ npm run cli -- strategy-guide
 npm run cli -- status
 ```
 
-`select-strategy` and `select-broker` edit the local **draft** `.local/config.json`. They do not change a running installation until `configure` succeeds. Example account selection (replace the placeholder privately):
+`select-strategy` and `select-tradier` edit the local **draft** `.local/config.json`. They do not change a running installation until `configure` succeeds. Example account selection (replace the placeholder privately):
 
 ```sh
-npm run cli -- select-broker tradier production YOUR_ACCOUNT_ID
+# After private Tradier entry, show masked accounts and wait for the member to select one
+npm run cli -- tradier-accounts
+npm run cli -- select-tradier LAST_FOUR
 ```
 
 Current member setup supports Tradier only. Account IDs are not API tokens, but ordinary output masks them. Never let the agent choose the first account automatically.

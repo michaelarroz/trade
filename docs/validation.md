@@ -2,6 +2,14 @@
 
 Current member onboarding is Tradier only with an external member-selected alert API and signed webhook. Historical sections below record evidence at their stated dates, not current readiness claims. Other retained adapter tests are development/compatibility coverage, not an offered broker setup path. Each member must verify their own connections, hosted storage, webhook and intended phone client. Sandbox fills and one successful installation do not certify future real-money results.
 
+## December 16 member setup checks
+
+A clean installation from the published HTTPS manifest completed checksum verification, locked dependency installation, offline validation, runtime checks, the synthetic demo and a member Worker dry run. The walkthrough exposed a missing account discovery step, a versioned provider rules format that the setup check did not translate, and a calendar check scheduled before hosted account configuration.
+
+New checks exercise masked Tradier discovery and explicit selection, ambiguous suffix rejection, pre-deployment read-only feed verification with a persistent rate limit, and rejection of conflicting or incompatible proposals. A signed paired TRADE fixture exercises the production code using intercepted HTTP, duplicate delivery, one task per wake and a restart. It verifies exactly one four-leg market order per index with the split quantities. No broker receives these test orders.
+
+Separate authorized reads verified the personal account connection, external rules and latest-state feed, callback registration, hosted calendar and archive. An encrypted copy restored into memory with execution disabled and history intact. These checks do not establish a fresh member OAuth/hosting walkthrough, broker distribution approval, guaranteed fills or reliable operation under all hosting limits.
+
 ## December 15 isolated Tradier paper test
 
 The owner requested a separate daily virtual-fund test that treats valid current-day SKIP alerts as eligible, until stopped, while keeping the existing real-money bot running. The new paper Worker has a separate SQLite namespace, sandbox-only transport, private credentials and enabled flag. It preserves original feed actions, claims one allocation per day/source/expiration, previews four-leg market orders, persists dispatch arguments before POST, reconciles uncertain outcomes without resubmission, and cancels unfilled remainders at the deadline. The live registry, activation controls and TRADE/SKIP handling are unchanged. Delayed sandbox data and paper executions are explicitly labeled.

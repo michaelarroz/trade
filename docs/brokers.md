@@ -14,6 +14,10 @@ The temporary window closes after one successful save or ten minutes. It saves o
 
 This local setup page is not hosted on the public website or accessible from another phone. If a local browser window is unavailable, use the existing hidden terminal prompts or continue with a local coding agent. Routine phone management remains available after hosting and agent connection setup.
 
+## Verify and choose the account
+
+After saving the production token, the agent runs `npm run cli -- tradier-accounts`. Show the masked choices and request explicit selection even for one account. Run `npm run cli -- select-tradier LAST_FOUR` with the approved ending. This verifies read access and saves the account privately in the paused draft. A missing or ambiguous ending requires private review. Never pick by list order. Use `connections` to recheck an already selected draft. Hosted verification still follows deployment.
+
 ## Distribution and authorization review
 
 Reviewed December 2, 2026: [Tradier's overview](https://docs.tradier.com/brokerage-api/getting-started) distinguishes personal development from public/distributed applications, which it says require Partner status and OAuth. This release implements personal token transport, not Tradier Partner OAuth. Do not infer that public distribution or self-hosting exempts this installation from those terms. Obtain confirmation of the applicable broker-approved authorization path before live use; simulation remains available while that is unresolved.
